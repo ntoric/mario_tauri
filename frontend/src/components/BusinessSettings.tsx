@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { getNextInvoiceNo, syncNow } from '../services/nativeSync';
-import { Save, Store, Printer, Receipt, Building2, RefreshCw, AlertCircle, Check, Upload, Trash2, Image, Percent, Package, Usb, ChefHat, Wifi, Zap, LifeBuoy, Sparkles } from 'lucide-react';
+import { Save, Store, Printer, Receipt, Building2, RefreshCw, AlertCircle, Check, Upload, Trash2, Image, Percent, Package, Usb, ChefHat, Wifi, Zap, LifeBuoy, Sparkles, Smartphone } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useDataStore, useAuthStore } from '../stores';
 import { usePageHeader } from '../contexts/PageHeaderContext';
@@ -8,6 +8,7 @@ import { api } from '../services/api';
 import { printerService } from '../services/printer';
 import { getDeviceId } from '../utils/deviceId';
 import SoftwareUpdates from './SoftwareUpdates';
+import MobileDevices from './MobileDevices';
 import StoreSupport from './StoreSupport';
 import notify from '../utils/toast';
 import { Empty } from './gr';
@@ -38,7 +39,7 @@ const BusinessSettings: React.FC = () => {
   const currentStore = stores.find(s => s.id === currentStoreId);
   const location = useLocation();
   
-  const [activeTab, setActiveTab] = useState<'general' | 'tax' | 'printer' | 'software-updates' | 'support'>('general');
+  const [activeTab, setActiveTab] = useState<'general' | 'tax' | 'printer' | 'mobile' | 'software-updates' | 'support'>('general');
 
   // Allow deep linking via ?tab=support
   useEffect(() => {
@@ -46,6 +47,8 @@ const BusinessSettings: React.FC = () => {
     const tab = params.get('tab');
     if (tab === 'support') {
       setActiveTab('support');
+    } else if (tab === 'mobile') {
+      setActiveTab('mobile');
     }
   }, [location.search]);
   const [isSaving, setIsSaving] = useState(false);
@@ -392,6 +395,13 @@ const BusinessSettings: React.FC = () => {
         >
           <Printer size={18} />
           Printer & Invoice
+        </button>
+        <button
+          className={`tab ${activeTab === 'mobile' ? 'active' : ''}`}
+          onClick={() => setActiveTab('mobile')}
+        >
+          <Smartphone size={18} />
+          Mobile Devices
         </button>
         <button
           className={`tab ${activeTab === 'software-updates' ? 'active' : ''}`}
@@ -1129,6 +1139,8 @@ const BusinessSettings: React.FC = () => {
           </form>
         </div>
       )}
+
+      {activeTab === 'mobile' && <MobileDevices />}
 
       {activeTab === 'software-updates' && <SoftwareUpdates />}
 

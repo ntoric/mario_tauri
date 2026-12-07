@@ -14,7 +14,7 @@ pub const SOURCE_POS: &str = "pos";
 pub const TAXABLE: &str = "taxable";
 
 /// (code, name, levies UTGST)
-const STATES: &[(&str, &str, bool)] = &[
+pub const STATES: &[(&str, &str, bool)] = &[
     ("01", "Jammu and Kashmir", false),
     ("02", "Himachal Pradesh", false),
     ("03", "Punjab", false),

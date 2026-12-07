@@ -39,6 +39,9 @@ dependencies:
   flutter_slidable: ^3.0.1
   skeletonizer: ^1.1.1
   url_launcher: ^6.2.2
+  bonsoir: ^6.0.1
+  device_info_plus: ^12.4.0
+  mobile_scanner: ^7.5.0
 
 flutter:
   uses-material-design: true

@@ -354,6 +354,7 @@ async fn sync_store(
             "catalog-changed",
             json!({ "storeId": store_id, "entities": all }),
         );
+        crate::lan::on_cloud_changes(app, &all);
     }
 
     // 3. Pull cloud changes, apply, acknowledge.
@@ -390,6 +391,8 @@ async fn sync_store(
                 "catalog-changed",
                 json!({ "storeId": store_id, "entities": changed }),
             );
+            let names: Vec<&str> = changed.iter().map(|s| s.as_ref()).collect();
+            crate::lan::on_cloud_changes(app, &names);
         }
         if !body
             .get("hasMore")
@@ -772,6 +775,7 @@ pub async fn sync_set_context(app: AppHandle, context: SyncContext) -> Result<()
     let changed = {
         let mut ctx = engine.ctx.lock().map_err(|_| "lock poisoned")?;
         let changed = ctx.as_ref() != Some(&context);
+        crate::lan::set_context(&app, context.store_id.clone(), context.token.is_some());
         *ctx = Some(context);
         changed
     };

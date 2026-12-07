@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/constants.dart';
 
-class ThemeProvider extends ChangeNotifier {
+class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _guestThemeKey = 'theme_pref_guest';
   static const String _guestModeKey = 'theme_mode_guest';
   static const String _guestAccentKey = 'appearance_accent_guest';
@@ -19,14 +19,55 @@ class ThemeProvider extends ChangeNotifier {
   String? _currentUserId;
   bool _isLoaded = false;
 
-  ThemeProvider() {
-    // Rebuild when the OS brightness flips while following the system.
-    PlatformDispatcher.instance.onPlatformBrightnessChanged = () {
-      if (_themeMode == ThemeMode.system) {
-        notifyListeners();
-      }
-    };
+  static const String _lastThemeKey = 'theme_pref_last';
+  static const String _lastModeKey = 'theme_mode_last';
+  static const String _lastAccentKey = 'appearance_accent_last';
+
+  ThemeProvider({SharedPreferences? initialPrefs}) {
+    // Seed from the last-used appearance (any user) so the first frames match
+    // what the user picked instead of the OS theme.
+    if (initialPrefs != null) {
+      _currentThemeId = AppThemeOptions.fromId(
+              initialPrefs.getString(_lastThemeKey) ??
+                  AppThemeOptions.defaultOption.id)
+          .id;
+      _themeMode = ThemeMode.values
+              .asNameMap()[initialPrefs.getString(_lastModeKey)] ??
+          ThemeMode.system;
+      _accentValue = initialPrefs.getInt(_lastAccentKey);
+    }
+    // Observe (rather than replace) the OS brightness callback — the binding
+    // owns PlatformDispatcher.onPlatformBrightnessChanged and uses it to
+    // update MediaQuery, which MaterialApp relies on in system mode.
+    WidgetsBinding.instance.addObserver(this);
+    _syncColors();
   }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (_themeMode == ThemeMode.system) {
+      _syncColors();
+      notifyListeners();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  /// Single place that pushes the resolved palette into the AppColors
+  /// statics. Always call before notifyListeners() so every rebuild reads
+  /// the new values.
+  void _syncColors() {
+    AppColors.apply(currentTheme);
+    AppColors.setDarkMode(isDarkMode());
+  }
+
+  /// Whether the stored preferences have been read. Until then the mode is
+  /// the ThemeMode.system placeholder.
+  bool get isLoaded => _isLoaded;
 
   String get currentThemeId => _currentThemeId;
 
@@ -77,9 +118,10 @@ class ThemeProvider extends ChangeNotifier {
     }
 
     _currentThemeId = AppThemeOptions.fromId(themeId).id;
-    AppColors.apply(currentTheme);
+    _syncColors();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_themeStorageKey, _currentThemeId);
+    await _rememberLast(prefs);
     notifyListeners();
   }
 
@@ -89,10 +131,12 @@ class ThemeProvider extends ChangeNotifier {
     }
 
     _themeMode = mode;
-    AppColors.setDarkMode(isDarkMode());
+    _syncColors();
+    // Repaint immediately; persisting can finish afterwards.
+    notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_modeStorageKey, mode.name);
-    notifyListeners();
+    await _rememberLast(prefs);
   }
 
   /// Sets a custom accent color (null resets to the Gooseroot brand red).
@@ -103,13 +147,14 @@ class ThemeProvider extends ChangeNotifier {
     }
 
     _accentValue = value;
-    AppColors.apply(currentTheme);
+    _syncColors();
     final prefs = await SharedPreferences.getInstance();
     if (value == null) {
       await prefs.remove(_accentStorageKey);
     } else {
       await prefs.setInt(_accentStorageKey, value);
     }
+    await _rememberLast(prefs);
     notifyListeners();
   }
 
@@ -142,10 +187,11 @@ class ThemeProvider extends ChangeNotifier {
   Future<void> resetAppearance() async {
     _accentValue = null;
     _fontScale = 1.0;
-    AppColors.apply(currentTheme);
+    _syncColors();
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_accentStorageKey);
     await prefs.remove(_scaleStorageKey);
+    await _rememberLast(prefs);
     notifyListeners();
   }
 
@@ -156,7 +202,6 @@ class ThemeProvider extends ChangeNotifier {
         AppThemeOptions.defaultOption.id;
 
     _currentThemeId = AppThemeOptions.fromId(savedThemeId).id;
-    AppColors.apply(currentTheme);
 
     final savedMode =
         prefs.getString(_modeStorageKey) ?? prefs.getString(_guestModeKey);
@@ -171,11 +216,21 @@ class ThemeProvider extends ChangeNotifier {
     _showTableActions = prefs.getBool(_tableActionsStorageKey) ??
         prefs.getBool(_guestTableActionsKey) ??
         false;
-    AppColors.apply(currentTheme);
-    AppColors.setDarkMode(isDarkMode());
+    _syncColors();
 
     _isLoaded = true;
     notifyListeners();
+    await _rememberLast(prefs);
+  }
+
+  Future<void> _rememberLast(SharedPreferences prefs) async {
+    await prefs.setString(_lastThemeKey, _currentThemeId);
+    await prefs.setString(_lastModeKey, _themeMode.name);
+    if (_accentValue == null) {
+      await prefs.remove(_lastAccentKey);
+    } else {
+      await prefs.setInt(_lastAccentKey, _accentValue!);
+    }
   }
 
   String get _themeStorageKey {

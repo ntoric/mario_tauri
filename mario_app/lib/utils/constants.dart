@@ -144,6 +144,13 @@ class AppColors {
   static const Color warning = Color(0xFF5C0012);
   static const Color danger = Color(0xFFC2183A);
   static Color get info => primary;
+
+  /// Occupied tables are always red, whatever colour theme or accent is
+  /// active, so busy tables read the same on every device.
+  static Color get occupied =>
+      _isDark ? const Color(0xFFEF4A5E) : const Color(0xFFD32F2F);
+  static Color get occupiedDark =>
+      _isDark ? const Color(0xFFC2183A) : const Color(0xFFA51C1C);
   static Color get successTint =>
       _isDark ? const Color(0xFF0F2A20) : const Color(0xFFE3F5EC);
   static Color get dangerTint =>

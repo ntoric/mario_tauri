@@ -146,3 +146,14 @@ commands.allow = [
   "store_get",
   "store_update",
 ]
+
+[[permission]]
+identifier = "allow-local-network"
+description = "Allow managing the local-network server used by the mobile app"
+commands.allow = [
+  "lan_status",
+  "lan_set_enabled",
+  "lan_new_pairing_code",
+  "lan_set_device_blocked",
+  "lan_forget_device",
+]

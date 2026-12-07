@@ -298,6 +298,52 @@ pub fn delete_section(conn: &mut Connection, store: &str, name: &str) -> Result<
     tx.commit().map_err(e)
 }
 
+/// Active tables of the store (frontend `Table` JSON).
+pub fn list_tables(c: &Connection, store_id: &str) -> Result<Value, String> {
+    let mut st = c
+        .prepare(
+            "SELECT id, store_id, number, name, seats, COALESCE(position_x, 0), COALESCE(position_y, 0), section, COALESCE(is_active, 1)
+             FROM tables WHERE store_id = ?1 AND COALESCE(is_active, 1) = 1 ORDER BY number",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map([store_id], |r| {
+            let mut t = serde_json::Map::new();
+            t.insert("id".into(), json!(r.get::<_, String>(0)?));
+            t.insert("storeId".into(), json!(r.get::<_, Option<String>>(1)?.unwrap_or_default()));
+            t.insert("number".into(), json!(r.get::<_, Option<i64>>(2)?.unwrap_or(0)));
+            if let Some(n) = r.get::<_, Option<String>>(3)? {
+                t.insert("name".into(), json!(n));
+            }
+            t.insert("seats".into(), json!(r.get::<_, Option<i64>>(4)?.unwrap_or(0)));
+            t.insert("position".into(), json!({ "x": r.get::<_, i64>(5)?, "y": r.get::<_, i64>(6)? }));
+            if let Some(s) = r.get::<_, Option<String>>(7)? {
+                t.insert("section".into(), json!(s));
+            }
+            t.insert("isActive".into(), json!(r.get::<_, i64>(8)? != 0));
+            Ok(serde_json::Value::Object(t))
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map(Value::from).map_err(|e| e.to_string())
+}
+
+/// The store's table sections (frontend `TableSection` JSON).
+pub fn list_sections(c: &Connection, store_id: &str) -> Result<Value, String> {
+    let mut st = c
+        .prepare(
+            "SELECT id, store_id, name, COALESCE(is_default, 0), strftime('%Y-%m-%dT%H:%M:%SZ', created_at)
+             FROM table_sections WHERE store_id = ?1 ORDER BY name",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = st
+        .query_map([store_id], |r| {
+            Ok(json!({ "id": r.get::<_, String>(0)?, "storeId": r.get::<_, String>(1)?, "name": r.get::<_, String>(2)?,
+                       "isDefault": r.get::<_, i64>(3)? != 0, "createdAt": r.get::<_, Option<String>>(4)? }))
+        })
+        .map_err(|e| e.to_string())?;
+    rows.collect::<Result<Vec<_>, _>>().map(Value::from).map_err(|e| e.to_string())
+}
+
 // ------------------------------------------------------- Tauri commands
 
 #[tauri::command]

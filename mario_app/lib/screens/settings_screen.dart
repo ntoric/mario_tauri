@@ -11,6 +11,7 @@ import '../widgets/app_header.dart';
 import '../widgets/powered_by_gooseroot.dart';
 import 'login_screen.dart';
 import 'app_update_screen.dart';
+import 'local_connect_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -137,7 +138,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _changeDesktop({bool confirmFirst = false}) async {
+    final auth = context.read<AuthProvider>();
+    if (confirmFirst) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Disconnect'),
+          content: Text(
+              'Disconnect from “${auth.localServer?.name ?? 'the desktop'}”? You can connect again from the list of desktops.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context, true),
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.danger),
+              child: const Text('Disconnect'),
+            ),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    await auth.disconnectLocal();
+    if (!mounted) return;
+    context.read<DataProvider>().clearData();
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(
+          builder: (_) => const LocalConnectScreen(autoConnect: false)),
+      (route) => false,
+    );
+  }
+
+  Widget _localConnectionCard(AuthProvider auth) {
+    final server = auth.localServer;
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.gray100,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Column(
+        children: [
+          ValueListenableBuilder<bool>(
+            valueListenable: auth.localLive,
+            builder: (context, live, _) => _settingsRow(
+              icon: Icons.desktop_windows_outlined,
+              iconColor: live ? AppColors.success : AppColors.warning,
+              iconBg: (live ? AppColors.success : AppColors.warning)
+                  .withOpacity(0.12),
+              title: server?.name ?? 'Desktop',
+              subtitle: live
+                  ? 'Connected on the local network · live updates on'
+                  : 'Reconnecting to the desktop…',
+              onTap: null,
+            ),
+          ),
+          _rowDivider(),
+          _settingsRow(
+            icon: Icons.swap_horiz,
+            iconColor: AppColors.primary,
+            iconBg: AppColors.primarySoft.withOpacity(0.7),
+            title: 'Change desktop',
+            subtitle: 'Connect to another desktop on this network',
+            onTap: () => _changeDesktop(),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _logout() async {
+    if (context.read<AuthProvider>().isLocal) {
+      await _changeDesktop(confirmFirst: true);
+      return;
+    }
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -339,7 +415,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          if (data.appUpdate != null &&
+          if (!auth.isLocal &&
+              data.appUpdate != null &&
               data.appUpdate!.enabled &&
               VersionHelper.isNewerVersion(
                   AppConstants.appVersion, data.appUpdate!.version))
@@ -454,6 +531,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             ),
+          if (auth.isLocal) ...[
+            _buildSectionTitle('Connection'),
+            _localConnectionCard(auth),
+          ],
+          if (!auth.isLocal) ...[
           _buildSectionTitle('Account'),
           Container(
             decoration: BoxDecoration(
@@ -628,6 +710,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
           ),
+          ],
           const SizedBox(height: 22),
           _buildSectionTitle('Appearance'),
           Container(
@@ -1045,7 +1128,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
             child: Column(
               children: [
-                if (user?.isSuperAdmin ?? false) ...[
+                if ((user?.isSuperAdmin ?? false) && !auth.isLocal) ...[
                   _settingsRow(
                     icon: Icons.system_update_alt,
                     iconColor: AppColors.primary,
@@ -1082,10 +1165,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
                 _rowDivider(),
                 _settingsRow(
-                  icon: Icons.logout,
+                  icon: auth.isLocal ? Icons.link_off : Icons.logout,
                   iconColor: AppColors.danger,
                   iconBg: AppColors.danger.withOpacity(0.10),
-                  title: 'Logout',
+                  title: auth.isLocal ? 'Disconnect from desktop' : 'Logout',
                   titleColor: AppColors.danger,
                   onTap: _logout,
                 ),
@@ -1243,7 +1326,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: isSelected ? option.primary : AppColors.gray400,
                   width: isSelected ? 5 : 1.5,
                 ),
-                color: Colors.white,
+                color: AppColors.surface,
               ),
             ),
           ],

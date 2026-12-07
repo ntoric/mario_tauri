@@ -204,13 +204,22 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
                 ),
               ),
               const SizedBox(height: 2),
-              Text(
-                auth.currentStore!.displayName,
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: AppColors.gray500,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      auth.currentStore!.displayName,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.gray500,
+                      ),
+                    ),
+                  ),
+                  if (auth.isLocal) const _LocalLinkBadge(),
+                ],
               ),
             ],
           )
@@ -228,7 +237,7 @@ class AppHeader extends StatelessWidget implements PreferredSizeWidget {
 
     final allActions = <Widget>[
       // Store switching is a superadmin-only convenience at the top right.
-      if (stores.isNotEmpty && auth.user?.isSuperAdmin == true)
+      if (stores.isNotEmpty && auth.user?.isSuperAdmin == true && !auth.isLocal)
         PopupMenuButton<Store>(
           icon: _HeaderIconShell(
             icon: Icons.storefront,
@@ -393,6 +402,41 @@ class _HeaderIconShell extends StatelessWidget {
         borderRadius: ClayStyles.radius(14),
       ),
       child: Icon(icon, color: color, size: 22),
+    );
+  }
+}
+
+
+/// "● Desktop" while live-connected to the desktop, "● Reconnecting…" when not.
+class _LocalLinkBadge extends StatelessWidget {
+  const _LocalLinkBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.read<AuthProvider>();
+    return ValueListenableBuilder<bool>(
+      valueListenable: auth.localLive,
+      builder: (context, live, _) {
+        final color = live ? AppColors.success : const Color(0xFFB45309);
+        return Padding(
+          padding: const EdgeInsets.only(left: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                live ? 'Desktop' : 'Reconnecting…',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

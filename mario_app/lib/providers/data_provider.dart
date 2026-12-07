@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../backend/backend_service.dart';
 import '../models/table.dart';
@@ -60,6 +62,41 @@ class DataProvider extends ChangeNotifier {
     _bills = [];
     _stats = null;
     notifyListeners();
+  }
+
+  // ---- Live updates from the desktop (local-network mode).
+  final Set<String> _pendingRemote = {};
+  bool _pendingAll = false;
+  Timer? _remoteTimer;
+
+  /// The desktop reported changes ([entities] empty = everything). Bursts
+  /// are coalesced so a busy counter doesn't trigger a reload per event.
+  void applyRemoteChanges(AuthProvider auth, List<String> entities) {
+    if (entities.isEmpty) _pendingAll = true;
+    _pendingRemote.addAll(entities);
+    _remoteTimer?.cancel();
+    _remoteTimer = Timer(const Duration(milliseconds: 250), () async {
+      final storeId = auth.currentStore?.id;
+      final all = _pendingAll;
+      final changed = Set<String>.of(_pendingRemote);
+      _pendingAll = false;
+      _pendingRemote.clear();
+      if (storeId == null) return;
+      bool any(List<String> names) => all || names.any(changed.contains);
+      final jobs = <Future>[];
+      if (any(const ['order', 'bill', 'table', 'table_section'])) {
+        jobs.add(silentUpdateTablesAndOrders(storeId)
+            .then((_) => _refreshHistoryIfLoaded(storeId)));
+      }
+      if (any(const ['category', 'item'])) {
+        jobs.add(loadCategories(storeId));
+        jobs.add(loadItems(storeId));
+      }
+      if (any(const ['store'])) {
+        jobs.add(auth.refreshUser());
+      }
+      await Future.wait(jobs);
+    });
   }
 
   Future<void> loadAllData(AuthProvider auth) async {

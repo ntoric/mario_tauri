@@ -26,6 +26,7 @@
     "allow-local-pos",
     "allow-local-tables",
     "allow-local-business",
+    "allow-local-network",
     "allow-sync",
     "allow-native-auth",
     "store:default"

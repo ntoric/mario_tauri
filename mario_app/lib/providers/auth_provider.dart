@@ -1,7 +1,9 @@
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../backend/backend_service.dart';
 import '../models/user.dart';
+import '../services/local_realtime.dart';
+import '../services/local_server_service.dart';
 
 class AuthProvider extends ChangeNotifier {
   final BackendService _backend = BackendService();
@@ -12,6 +14,41 @@ class AuthProvider extends ChangeNotifier {
   String? _error;
   bool _isAuthenticated = false;
   bool _isBackendConnected = false;
+
+  // ---- Local-network mode: connected to the desktop app, no login.
+  final LocalServerService _localService = LocalServerService();
+  final LocalRealtime _realtime = LocalRealtime();
+  bool _initializing = true;
+  bool _isLocal = false;
+  LocalServer? _localServer;
+  bool _showLocalPicker = false;
+  String? _localMessage;
+  String? _connectingTo;
+  // Desktop that asked for its pairing code (first connection / removed).
+  String? _codeRequiredFor;
+  String? _lastLinkCode;
+
+  /// Set by the app shell: reload data when the desktop reports changes.
+  void Function(List<String> entities)? onRemoteChanges;
+
+  /// Set by the app shell: the desktop dropped this phone (blocked/removed,
+  /// mobile connections turned off, desktop signed out).
+  void Function(String message)? onLocalLost;
+
+  bool get isInitializing => _initializing;
+  bool get isLocal => _isLocal;
+  LocalServer? get localServer => _localServer;
+  bool get showLocalPicker => _showLocalPicker;
+  String? get localMessage => _localMessage;
+  String? get connectingTo => _connectingTo;
+
+  /// Id of the desktop waiting for its 6-digit pairing code, if any.
+  String? get codeRequiredFor => _codeRequiredFor;
+
+  /// The desktop's reason for the last refused connection, e.g.
+  /// `pairing_code_invalid`, `pairing_locked`, `lan_blocked`.
+  String? get lastLinkCode => _lastLinkCode;
+  ValueListenable<bool> get localLive => _realtime.connected;
 
   User? get user => _user;
   Store? get currentStore => _currentStore;
@@ -41,6 +78,38 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> initialize() async {
     await _backend.initialize();
+
+    // Last used: the desktop on the local network. Reconnect automatically
+    // when it's reachable; otherwise show the desktop picker.
+    if (await _localService.isLocalMode()) {
+      final saved = await _localService.savedServer();
+      if (saved != null) {
+        _connectingTo = saved.name;
+        notifyListeners();
+        final reached = await _localService.reachSaved();
+        if (reached != null) {
+          try {
+            await _connectLocal(reached);
+          } catch (e) {
+            _localMessage = _describe(e);
+          }
+        } else {
+          _localMessage =
+              "Couldn't find “${saved.name}”. Make sure the Mario desktop app is open and on the same Wi-Fi.";
+        }
+      }
+      _connectingTo = null;
+      _showLocalPicker = !_isAuthenticated;
+      _initializing = false;
+      notifyListeners();
+      return;
+    }
+    await _initializeCloud();
+    _initializing = false;
+    notifyListeners();
+  }
+
+  Future<void> _initializeCloud() async {
 
     // Try to load saved base URL and check connection
     final prefs = await SharedPreferences.getInstance();
@@ -86,6 +155,19 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> refreshUser() async {
     if (!_isAuthenticated) return;
+
+    if (_isLocal) {
+      try {
+        _user = await _backend.api.getMe();
+        _currentStore = _resolveCurrentStore(_user!);
+        notifyListeners();
+      } on LocalLinkException catch (e) {
+        await _lostLocal(_describe(e));
+      } catch (_) {
+        // Desktop briefly unreachable; the live connection reconnects.
+      }
+      return;
+    }
 
     try {
       final meData = Map<String, dynamic>.from(_backend.currentUser!);
@@ -143,6 +225,7 @@ class AuthProvider extends ChangeNotifier {
       final success = await _backend.login(username, password);
 
       if (success) {
+        await _localService.setLocalMode(false);
         _user = User.fromJson(_backend.currentUser!);
         _isAuthenticated = true;
         _currentStore = _resolveCurrentStore(_user!);
@@ -164,6 +247,10 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    if (_isLocal) {
+      await disconnectLocal();
+      return;
+    }
     // Invalidate the server-side session, then clear local state.
     await _backend.api.logout();
     _backend.logout();
@@ -201,6 +288,154 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+  }
+
+  // ------------------------------------------------------- local network
+
+  String _describe(Object e) {
+    if (e is LocalLinkException) {
+      switch (e.code) {
+        case 'lan_blocked':
+          return 'This phone has been blocked on the desktop. Ask the manager to unblock it in Settings → Mobile Devices.';
+        case 'lan_disabled':
+          return 'Mobile connections are turned off on the desktop (Settings → Mobile Devices).';
+        case 'desktop_signed_out':
+          return 'The desktop app is not signed in. Sign in on the desktop, then try again.';
+        case 'pairing_code_required':
+          return 'Enter the 6-digit code shown on the desktop (Settings → Business Settings → Mobile Devices).';
+      }
+      return e.message;
+    }
+    return "Couldn't reach the desktop. Make sure it's on the same Wi-Fi.";
+  }
+
+  /// Connect to a desktop on the local network (no login). The first time,
+  /// [code] must be the 6-digit pairing code shown on the desktop; if it's
+  /// missing, this returns false with [codeRequiredFor] set.
+  Future<bool> connectLocal(LocalServer server, {String? code}) async {
+    _isLoading = true;
+    _localMessage = null;
+    _codeRequiredFor = null;
+    _lastLinkCode = null;
+    _connectingTo = server.name;
+    notifyListeners();
+    try {
+      await _connectLocal(server, code: code);
+      return true;
+    } on LocalLinkException catch (e) {
+      _lastLinkCode = e.code;
+      if (e.code == 'pairing_code_required') {
+        _codeRequiredFor = server.id;
+        _localMessage = null;
+      } else {
+        _localMessage = _describe(e);
+      }
+      return false;
+    } catch (e) {
+      _localMessage = _describe(e);
+      return false;
+    } finally {
+      _isLoading = false;
+      _connectingTo = null;
+      notifyListeners();
+    }
+  }
+
+  static const _codeRequired = LocalLinkException(
+      'Enter the pairing code shown on the desktop',
+      code: 'pairing_code_required');
+
+  Future<void> _connectLocal(LocalServer server, {String? code}) async {
+    // A code means "pair now" (first connection or scanned QR).
+    String? token =
+        code != null ? null : await _localService.token(server.id);
+    User? me;
+    for (var attempt = 0; attempt < 2 && me == null; attempt++) {
+      if (token == null) {
+        if (code == null) throw _codeRequired;
+        token = await _localService.pair(server, code);
+        code = null; // single use
+      }
+      _backend.api.useLocal(server.baseUrl, token);
+      try {
+        me = await _backend.api.getMe();
+      } on LocalLinkException catch (e) {
+        // The desktop removed this phone: it must pair again with a code.
+        if (e.code == 'lan_unpaired' && attempt == 0) {
+          await _localService.forgetToken(server.id);
+          await _backend.api.useCloud();
+          throw _codeRequired;
+        }
+        await _backend.api.useCloud();
+        rethrow;
+      } catch (_) {
+        await _backend.api.useCloud();
+        rethrow;
+      }
+    }
+    _user = me;
+    _currentStore = _resolveCurrentStore(me!);
+    _isAuthenticated = true;
+    _isLocal = true;
+    _localServer = server;
+    _showLocalPicker = false;
+    _localMessage = null;
+    _codeRequiredFor = null;
+    _error = null;
+    await _localService.setLocalMode(true);
+    await _localService.save(server, token!);
+    _realtime.start(
+      server,
+      token,
+      onChanged: (entities) => onRemoteChanges?.call(entities),
+      onEnded: (reason) => _lostLocal(reason == 'disabled'
+          ? 'Mobile connections were turned off on the desktop.'
+          : 'This phone was disconnected from the desktop.'),
+    );
+    notifyListeners();
+  }
+
+  Future<void> _lostLocal(String message) async {
+    if (!_isLocal) return;
+    await disconnectLocal(message: message);
+    onLocalLost?.call(message);
+  }
+
+  /// Leave the desktop (e.g. to pick another one). Local mode stays the
+  /// default, so the next launch looks for a desktop again.
+  Future<void> disconnectLocal({String? message}) async {
+    _realtime.stop();
+    await _backend.api.useCloud();
+    _user = null;
+    _currentStore = null;
+    _isAuthenticated = false;
+    _isLocal = false;
+    _showLocalPicker = true;
+    _localMessage = message;
+    notifyListeners();
+  }
+
+  /// Show the desktop picker instead of the cloud login.
+  void openLocalPicker() {
+    _showLocalPicker = true;
+    _localMessage = null;
+    notifyListeners();
+  }
+
+  /// Switch from the desktop picker to the cloud sign-in.
+  Future<void> useCloudLogin() async {
+    await _localService.setLocalMode(false);
+    await _backend.api.useCloud();
+    // Startup skipped the cloud check while in local mode.
+    if (!_isBackendConnected) {
+      try {
+        _isBackendConnected =
+            await _backend.connectToBackend(ApiService.cloudUrl);
+      } catch (_) {}
+    }
+    _showLocalPicker = false;
+    _localMessage = null;
+    notifyListeners();
   }
 
   void clearError() {

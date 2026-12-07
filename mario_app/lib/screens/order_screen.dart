@@ -815,8 +815,9 @@ class _OrderScreenState extends State<OrderScreen> {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 18),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.primary : Colors.white,
+            color: isSelected ? AppColors.primary : AppColors.surface,
             borderRadius: BorderRadius.circular(20),
+            border: isSelected ? null : Border.all(color: AppColors.line),
             boxShadow: [
               BoxShadow(
                 color: AppColors.dark.withOpacity(0.08),
@@ -1194,7 +1195,7 @@ class _OrderScreenState extends State<OrderScreen> {
                             color: AppColors.gray400,
                           ),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: AppColors.surface,
                           contentPadding: const EdgeInsets.all(14),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(14),

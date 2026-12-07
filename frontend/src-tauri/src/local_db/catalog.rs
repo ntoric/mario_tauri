@@ -530,6 +530,8 @@ pub(crate) fn write<T>(
 ) -> Result<T, String> {
     let out = with_conn(db, f)?;
     crate::sync::request_sync(app);
+    // A desktop edit: connected phones reload what they show.
+    crate::lan::notify(app, &[]);
     Ok(out)
 }
 

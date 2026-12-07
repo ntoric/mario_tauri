@@ -51,6 +51,20 @@ pub const TABLES: &[Table] = &[
         audited: false,
     },
     Table {
+        // Phones paired with this desktop's local-network server.
+        name: "lan_devices",
+        columns: &[
+            ("id", "TEXT PRIMARY KEY"),
+            ("name", "TEXT NOT NULL DEFAULT ''"),
+            ("token", "TEXT NOT NULL"),
+            ("blocked", "INTEGER NOT NULL DEFAULT 0"),
+            ("paired_at", "TEXT DEFAULT CURRENT_TIMESTAMP"),
+            ("last_seen", "TEXT"),
+        ],
+        constraints: &[],
+        audited: false,
+    },
+    Table {
         // Invoice numbers reserved from the cloud series for offline billing.
         name: "invoice_blocks",
         columns: &[

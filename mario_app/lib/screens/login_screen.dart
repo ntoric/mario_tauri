@@ -9,6 +9,7 @@ import '../utils/constants.dart';
 import '../widgets/powered_by_gooseroot.dart';
 import 'home_screen.dart';
 import 'support_screen.dart';
+import 'local_connect_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -360,6 +361,33 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: auth.isLoading
+                          ? null
+                          : () {
+                              auth.clearError();
+                              Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => const LocalConnectScreen(),
+                              ));
+                            },
+                      icon: const Icon(Icons.wifi, size: 20),
+                      label: const Text(
+                        'Connect to desktop on this network',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: BorderSide(color: AppColors.primary),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 22),

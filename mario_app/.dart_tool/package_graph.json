@@ -9,11 +9,13 @@
       "dependencies": [
         "badges",
         "bcrypt",
+        "bonsoir",
         "cached_network_image",
         "confetti",
         "connectivity_plus",
         "crypto",
         "cupertino_icons",
+        "device_info_plus",
         "dropdown_button2",
         "encrypt",
         "fl_chart",
@@ -26,6 +28,7 @@
         "google_fonts",
         "image_picker",
         "intl",
+        "mobile_scanner",
         "path_provider",
         "postgres",
         "provider",
@@ -57,6 +60,45 @@
         "stream_channel",
         "test_api",
         "vector_math"
+      ]
+    },
+    {
+      "name": "mobile_scanner",
+      "version": "7.5.0",
+      "dependencies": [
+        "collection",
+        "flutter",
+        "flutter_web_plugins",
+        "meta",
+        "plugin_platform_interface",
+        "web"
+      ]
+    },
+    {
+      "name": "device_info_plus",
+      "version": "12.4.0",
+      "dependencies": [
+        "device_info_plus_platform_interface",
+        "ffi",
+        "file",
+        "flutter",
+        "flutter_web_plugins",
+        "meta",
+        "web",
+        "win32",
+        "win32_registry"
+      ]
+    },
+    {
+      "name": "bonsoir",
+      "version": "6.0.1",
+      "dependencies": [
+        "bonsoir_android",
+        "bonsoir_darwin",
+        "bonsoir_linux",
+        "bonsoir_platform_interface",
+        "bonsoir_windows",
+        "flutter"
       ]
     },
     {
@@ -419,6 +461,106 @@
       ]
     },
     {
+      "name": "web",
+      "version": "1.1.1",
+      "dependencies": []
+    },
+    {
+      "name": "plugin_platform_interface",
+      "version": "2.1.8",
+      "dependencies": [
+        "meta"
+      ]
+    },
+    {
+      "name": "flutter_web_plugins",
+      "version": "0.0.0",
+      "dependencies": [
+        "flutter"
+      ]
+    },
+    {
+      "name": "win32_registry",
+      "version": "2.1.0",
+      "dependencies": [
+        "ffi",
+        "meta",
+        "win32"
+      ]
+    },
+    {
+      "name": "win32",
+      "version": "5.15.0",
+      "dependencies": [
+        "ffi"
+      ]
+    },
+    {
+      "name": "file",
+      "version": "7.0.1",
+      "dependencies": [
+        "meta",
+        "path"
+      ]
+    },
+    {
+      "name": "ffi",
+      "version": "2.2.0",
+      "dependencies": []
+    },
+    {
+      "name": "device_info_plus_platform_interface",
+      "version": "7.0.3",
+      "dependencies": [
+        "flutter",
+        "meta",
+        "plugin_platform_interface"
+      ]
+    },
+    {
+      "name": "bonsoir_linux",
+      "version": "6.0.1",
+      "dependencies": [
+        "bonsoir_platform_interface",
+        "dbus",
+        "flutter",
+        "meta"
+      ]
+    },
+    {
+      "name": "bonsoir_windows",
+      "version": "6.0.3",
+      "dependencies": [
+        "bonsoir_platform_interface",
+        "flutter"
+      ]
+    },
+    {
+      "name": "bonsoir_darwin",
+      "version": "6.0.1",
+      "dependencies": [
+        "bonsoir_platform_interface",
+        "flutter"
+      ]
+    },
+    {
+      "name": "bonsoir_android",
+      "version": "6.0.2",
+      "dependencies": [
+        "bonsoir_platform_interface",
+        "flutter"
+      ]
+    },
+    {
+      "name": "bonsoir_platform_interface",
+      "version": "6.1.0",
+      "dependencies": [
+        "flutter",
+        "meta",
+        "plugin_platform_interface"
+      ]
+    },
+    {
       "name": "url_launcher_windows",
       "version": "3.1.5",
       "dependencies": [
@@ -484,18 +626,6 @@
         "http_parser",
         "meta",
         "web"
-      ]
-    },
-    {
-      "name": "web",
-      "version": "1.1.1",
-      "dependencies": []
-    },
-    {
-      "name": "flutter_web_plugins",
-      "version": "0.0.0",
-      "dependencies": [
-        "flutter"
       ]
     },
     {
@@ -946,10 +1076,13 @@
       ]
     },
     {
-      "name": "plugin_platform_interface",
-      "version": "2.1.8",
+      "name": "dbus",
+      "version": "0.7.12",
       "dependencies": [
-        "meta"
+        "args",
+        "ffi",
+        "meta",
+        "xml"
       ]
     },
     {
@@ -961,21 +1094,6 @@
         "string_scanner",
         "typed_data"
       ]
-    },
-    {
-      "name": "dbus",
-      "version": "0.7.12",
-      "dependencies": [
-        "args",
-        "ffi",
-        "meta",
-        "xml"
-      ]
-    },
-    {
-      "name": "ffi",
-      "version": "2.2.0",
-      "dependencies": []
     },
     {
       "name": "platform",
@@ -1080,21 +1198,6 @@
       "name": "rxdart",
       "version": "0.28.0",
       "dependencies": []
-    },
-    {
-      "name": "file",
-      "version": "7.0.1",
-      "dependencies": [
-        "meta",
-        "path"
-      ]
-    },
-    {
-      "name": "win32",
-      "version": "5.15.0",
-      "dependencies": [
-        "ffi"
-      ]
     },
     {
       "name": "convert",

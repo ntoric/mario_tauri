@@ -200,6 +200,55 @@ export const nativeStore = {
   update: (storeId: string, role: string, patch: any) => call<any>('store_update', { storeId, role, patch }),
 };
 
+export interface LanDevice {
+  id: string;
+  name: string;
+  blocked: boolean;
+  pairedAt?: string | null;
+  lastSeen?: string | null;
+}
+
+export interface LanStatus {
+  enabled: boolean;
+  /** Phones can find and use this desktop right now. */
+  available: boolean;
+  name: string;
+  address?: string | null;
+  port?: number | null;
+  /** Phones with a live connection. */
+  connected: number;
+  devices: LanDevice[];
+  /** One-time 6-digit code a phone enters to pair the first time. */
+  pairingCode: string;
+  /** Seconds until the code changes. */
+  codeExpiresIn: number;
+  /** Link encoded in the QR code (address + code). */
+  pairUri?: string | null;
+  /** QR code SVG markup (generated natively). */
+  pairQrSvg?: string | null;
+}
+
+/** The local-network server phones (mario_app) connect to. */
+export const nativeLan = {
+  status: () => call<LanStatus>('lan_status'),
+  setEnabled: (enabled: boolean) => call<void>('lan_set_enabled', { enabled }),
+  newPairingCode: () => call<void>('lan_new_pairing_code'),
+  setBlocked: (id: string, blocked: boolean) => call<void>('lan_set_device_blocked', { id, blocked }),
+  forget: (id: string) => call<void>('lan_forget_device', { id }),
+};
+
+/** A phone on the local network asked this desktop to print a bill. */
+export async function onLanBillPrint(cb: (bill: any, deviceName?: string | null) => void): Promise<UnlistenFn> {
+  if (!(await hasNativeCatalog())) return () => {};
+  return listen<{ bill: any; deviceName?: string | null }>('lan-bill-print', (e) => cb(e.payload.bill, e.payload.deviceName));
+}
+
+/** A phone paired (the device list changed). */
+export async function onLanDevicesChanged(cb: () => void): Promise<UnlistenFn> {
+  if (!(await hasNativeCatalog())) return () => {};
+  return listen('lan-devices-changed', () => cb());
+}
+
 /** Table & section management in the local DB; queued and pushed to the cloud. */
 export const nativeTables = {
   create: (storeId: string, table: any) => call<any>('tables_create', { storeId, table }),

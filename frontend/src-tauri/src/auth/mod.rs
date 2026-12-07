@@ -124,7 +124,7 @@ fn cache_user(c: &Connection, user: Option<&Value>) {
     }
 }
 
-fn cached_user(c: &Connection) -> Option<Value> {
+pub(crate) fn cached_user(c: &Connection) -> Option<Value> {
     meta_get(c, K_USER)
         .ok()?
         .and_then(|s| serde_json::from_str(&s).ok())

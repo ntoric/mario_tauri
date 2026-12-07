@@ -31,7 +31,14 @@ tauri-plugin-store = "2"
 dirs = "5"
 # Local offline DB. "bundled" compiles SQLite in, so no system lib is needed (Windows/macOS).
 rusqlite = { version = "0.32", features = ["bundled"] }
-tokio = { version = "1", features = ["time", "sync"] }
+tokio = { version = "1", features = ["time", "sync", "net", "rt-multi-thread", "macros"] }
+# Local-network server for the mobile app (REST + realtime WebSocket).
+axum = { version = "0.8", features = ["ws"] }
+# Announces the local server on the LAN (mDNS / Bonjour "_mario-pos._tcp").
+mdns-sd = "0.13"
+gethostname = "0.5"
+# QR code (SVG) for pairing phones with the local-network server.
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 # Background cloud sync. rustls avoids an OpenSSL dependency (Windows cross-builds).
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 uuid = { version = "1", features = ["v4"] }
@@ -49,3 +56,8 @@ opt-level = 3
 lto = true
 codegen-units = 1
 strip = true
+
+[dev-dependencies]
+# WebSocket client for the local-network server tests.
+tokio-tungstenite = "0.29"
+futures-util = "0.3"

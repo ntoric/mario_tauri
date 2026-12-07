@@ -235,7 +235,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: isOccupied
-                            ? [AppColors.primary, AppColors.primaryDark]
+                            ? [AppColors.occupied, AppColors.occupiedDark]
                             : [
                                 AppColors.primarySoft.withOpacity(0.8),
                                 AppColors.primarySoft.withOpacity(0.4),
@@ -245,7 +245,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                       boxShadow: isOccupied
                           ? [
                               BoxShadow(
-                                color: AppColors.primary.withOpacity(0.35),
+                                color: AppColors.occupied.withOpacity(0.35),
                                 blurRadius: 14,
                                 offset: const Offset(0, 5),
                               ),
@@ -284,7 +284,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                               horizontal: 9, vertical: 4),
                           decoration: BoxDecoration(
                             color: isOccupied
-                                ? AppColors.primary.withOpacity(0.12)
+                                ? AppColors.occupied.withOpacity(0.12)
                                 : AppColors.success.withOpacity(0.12),
                             borderRadius: BorderRadius.circular(8),
                           ),
@@ -297,7 +297,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                                     : Icons.check_circle_outline,
                                 size: 12,
                                 color: isOccupied
-                                    ? AppColors.primary
+                                    ? AppColors.occupied
                                     : AppColors.success,
                               ),
                               const SizedBox(width: 4),
@@ -307,7 +307,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w700,
                                   color: isOccupied
-                                      ? AppColors.primary
+                                      ? AppColors.occupied
                                       : AppColors.success,
                                 ),
                               ),
@@ -1298,7 +1298,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
     final Color accent;
     final String statusLabel;
     if (isOccupied) {
-      accent = AppColors.primary;
+      accent = AppColors.occupied;
       statusLabel = 'Occupied';
     } else if (isReserved) {
       accent = AppColors.info;
@@ -1445,7 +1445,7 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.primary,
+                        color: AppColors.occupied,
                         letterSpacing: -0.3,
                       ),
                       maxLines: 1,

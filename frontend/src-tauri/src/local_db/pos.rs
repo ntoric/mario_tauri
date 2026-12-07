@@ -13,7 +13,7 @@ const NO_NUMBERS_MSG: &str = "No invoice numbers are reserved on this device yet
 
 /// Run a bill-issuing write; if this device has no reserved invoice numbers,
 /// reserve a block from the cloud and retry once.
-async fn with_invoice_numbers<T>(
+pub(crate) async fn with_invoice_numbers<T>(
     app: &AppHandle,
     db: &LocalDb,
     store_id: &str,
@@ -83,7 +83,7 @@ pub struct OrderAndBill {
 impl OrderAndBill {
     /// serde's flatten hands a shared key (paymentMethod, customer details)
     /// to the first struct only, so copy those across to the bill options.
-    fn bill_options(&self) -> BillOptions {
+    pub(crate) fn bill_options(&self) -> BillOptions {
         BillOptions {
             payment_method: self.bill.payment_method.clone().or(self.order.payment_method.clone()),
             customer_name: self.bill.customer_name.clone().or(self.order.customer_name.clone()),
@@ -156,55 +156,15 @@ pub async fn pos_next_invoice_no(db: State<'_, LocalDb>, store_id: String) -> Re
     with_conn(&db, |c| bills::peek_invoice_no(c, &store_id).map_err(|e| e.to_string()))
 }
 
-/// Tables and sections from the local DB (managed online, synced down).
+/// Tables and sections from the local DB.
 #[tauri::command]
 pub async fn pos_list_tables(db: State<'_, LocalDb>, store_id: String) -> Result<Value, String> {
-    with_conn(&db, |c| {
-        let mut st = c
-            .prepare(
-                "SELECT id, store_id, number, name, seats, COALESCE(position_x, 0), COALESCE(position_y, 0), section, COALESCE(is_active, 1)
-                 FROM tables WHERE store_id = ?1 AND COALESCE(is_active, 1) = 1 ORDER BY number",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = st
-            .query_map([&store_id], |r| {
-                let mut t = serde_json::Map::new();
-                t.insert("id".into(), json!(r.get::<_, String>(0)?));
-                t.insert("storeId".into(), json!(r.get::<_, Option<String>>(1)?.unwrap_or_default()));
-                t.insert("number".into(), json!(r.get::<_, Option<i64>>(2)?.unwrap_or(0)));
-                if let Some(n) = r.get::<_, Option<String>>(3)? {
-                    t.insert("name".into(), json!(n));
-                }
-                t.insert("seats".into(), json!(r.get::<_, Option<i64>>(4)?.unwrap_or(0)));
-                t.insert("position".into(), json!({ "x": r.get::<_, i64>(5)?, "y": r.get::<_, i64>(6)? }));
-                if let Some(s) = r.get::<_, Option<String>>(7)? {
-                    t.insert("section".into(), json!(s));
-                }
-                t.insert("isActive".into(), json!(r.get::<_, i64>(8)? != 0));
-                Ok(serde_json::Value::Object(t))
-            })
-            .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map(Value::from).map_err(|e| e.to_string())
-    })
+    with_conn(&db, |c| super::tables::list_tables(c, &store_id))
 }
 
 #[tauri::command]
 pub async fn pos_list_table_sections(db: State<'_, LocalDb>, store_id: String) -> Result<Value, String> {
-    with_conn(&db, |c| {
-        let mut st = c
-            .prepare(
-                "SELECT id, store_id, name, COALESCE(is_default, 0), strftime('%Y-%m-%dT%H:%M:%SZ', created_at)
-                 FROM table_sections WHERE store_id = ?1 ORDER BY name",
-            )
-            .map_err(|e| e.to_string())?;
-        let rows = st
-            .query_map([&store_id], |r| {
-                Ok(json!({ "id": r.get::<_, String>(0)?, "storeId": r.get::<_, String>(1)?, "name": r.get::<_, String>(2)?,
-                           "isDefault": r.get::<_, i64>(3)? != 0, "createdAt": r.get::<_, Option<String>>(4)? }))
-            })
-            .map_err(|e| e.to_string())?;
-        rows.collect::<Result<Vec<_>, _>>().map(Value::from).map_err(|e| e.to_string())
-    })
+    with_conn(&db, |c| super::tables::list_sections(c, &store_id))
 }
 
 #[cfg(test)]

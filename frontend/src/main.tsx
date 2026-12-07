@@ -7,7 +7,9 @@ import toast from 'react-hot-toast';
 import { api, API_URL } from './services/api';
 import { hasNativeAuth, nativeRestore, disableNativeAuth, onAuthRevoked, onAuthSession, onAuthUser } from './services/nativeAuth';
 import { useAuthStore, useDataStore } from './stores';
-import { startSyncBridge, onCatalogChanged } from './services/nativeSync';
+import { startSyncBridge, onCatalogChanged, onLanBillPrint } from './services/nativeSync';
+import { printerService } from './services/printer';
+import { buildInvoicePrintJob } from './utils/gstInvoice';
 import './index.css';
 
 async function bootstrap() {
@@ -53,6 +55,20 @@ async function bootstrap() {
         void data.refreshExpenses(); // keeps the screen's date filter
       }
     }, 300);
+  });
+
+  // A phone on the local network sent a bill to print (remote billing).
+  void onLanBillPrint(async (bill, deviceName) => {
+    const storeId = useAuthStore.getState().currentStoreId;
+    const store = useDataStore.getState().stores.find((s) => s.id === storeId);
+    const from = deviceName || 'a phone';
+    if (!store) return;
+    try {
+      await printerService.printInvoice(buildInvoicePrintJob(bill, store));
+      toast.success(`Printed bill ${bill?.invoiceNo ?? ''} from ${from}`);
+    } catch (err: any) {
+      toast.error(`Couldn't print bill ${bill?.invoiceNo ?? ''} from ${from}: ${err?.message || err}`, { duration: 8000 });
+    }
   });
 
   if (signOutNotice) {

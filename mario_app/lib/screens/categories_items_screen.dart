@@ -798,7 +798,7 @@ class _CategoriesItemsScreenState extends State<CategoriesItemsScreen>
             child: Material(
               color: isFav
                   ? AppColors.primarySoft.withOpacity(0.45)
-                  : Colors.white,
+                  : AppColors.surface,
               borderRadius: BorderRadius.circular(16),
               child: InkWell(
                 borderRadius: BorderRadius.circular(16),
@@ -814,7 +814,7 @@ class _CategoriesItemsScreenState extends State<CategoriesItemsScreen>
                         ? Border.all(
                             color: AppColors.primary.withOpacity(0.35),
                           )
-                        : null,
+                        : Border.all(color: AppColors.line),
                   ),
                   child: Row(
                     children: [
@@ -965,7 +965,7 @@ class _CategoriesItemsScreenState extends State<CategoriesItemsScreen>
       children: [
         // Category chips strip
         SizedBox(
-          height: 86,
+          height: 44,
           child: ListView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1120,82 +1120,50 @@ class _CategoriesItemsScreenState extends State<CategoriesItemsScreen>
 
   Widget _buildAllChip() {
     final selected = _selectedCategoryId == 'all';
-    return GestureDetector(
+    return _categoryFilterPill(
+      label: 'All',
+      selected: selected,
       onTap: () => setState(() => _selectedCategoryId = 'all'),
-      child: Container(
-        width: 58,
-        margin: const EdgeInsets.only(right: 8, top: 2, bottom: 2),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primary : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border:
-              selected ? null : Border.all(color: AppColors.gray200, width: 1),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.grid_view_rounded,
-              size: 20,
-              color: selected ? Colors.white : AppColors.gray600,
-            ),
-            const SizedBox(height: 5),
-            Text(
-              'All',
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: selected ? Colors.white : AppColors.gray600,
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 
   Widget _buildCategoryChip(Category cat) {
     final selected = _selectedCategoryId == cat.id;
-    return GestureDetector(
+    return _categoryFilterPill(
+      label: cat.name,
+      selected: selected,
       onTap: () =>
           setState(() => _selectedCategoryId = selected ? 'all' : cat.id),
-      child: Container(
-        width: 58,
-        margin: const EdgeInsets.only(right: 8, top: 2, bottom: 2),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.primarySoft : Colors.white,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: selected ? AppColors.primary : AppColors.gray200,
-            width: selected ? 1.4 : 1,
+    );
+  }
+
+  Widget _categoryFilterPill({
+    required String label,
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primary : AppColors.surface,
+            borderRadius: BorderRadius.circular(20),
+            border: selected ? null : Border.all(color: AppColors.line),
           ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              radius: 17,
-              backgroundColor: AppColors.primary.withOpacity(0.12),
-              child: Icon(
-                Icons.lunch_dining,
-                size: 17,
-                color: AppColors.primary,
-              ),
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected ? Colors.white : AppColors.gray700,
             ),
-            const SizedBox(height: 5),
-            Text(
-              cat.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
-                color: selected ? AppColors.primary : AppColors.gray700,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );

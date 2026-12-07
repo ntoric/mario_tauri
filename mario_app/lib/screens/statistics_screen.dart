@@ -907,8 +907,11 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Widget _buildSystemStatsCard(SystemStats stats) {
+    // On the local network the desktop doesn't know the user accounts
+    // (they're managed in the cloud), so that row is left out.
+    final isLocal = context.read<AuthProvider>().isLocal;
     final rows = [
-      (Icons.group_outlined, 'Users', stats.users),
+      if (!isLocal) (Icons.group_outlined, 'Users', stats.users),
       (Icons.category_outlined, 'Categories', stats.categories),
       (Icons.fastfood_outlined, 'Items', stats.items),
       (Icons.table_restaurant_outlined, 'Tables', stats.tables),

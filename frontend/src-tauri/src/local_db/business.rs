@@ -348,7 +348,9 @@ pub async fn store_get(db: State<'_, LocalDb>, id: String) -> Result<Option<Valu
 
 #[tauri::command]
 pub async fn store_update(app: AppHandle, db: State<'_, LocalDb>, store_id: String, role: String, patch: Value) -> Result<Value, String> {
-    write(&app, &db, |c| update_store(c, &store_id, &role, &patch))
+    let out = write(&app, &db, |c| update_store(c, &store_id, &role, &patch))?;
+    crate::lan::refresh(&app); // the announced name follows the store's name
+    Ok(out)
 }
 
 #[cfg(test)]

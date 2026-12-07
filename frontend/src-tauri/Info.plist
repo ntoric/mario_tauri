@@ -4,5 +4,11 @@
 <dict>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Mario Juicy uses Bluetooth to detect and print to Bluetooth thermal printers.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Mario Juicy lets phones running the Mario app on your Wi-Fi find this computer and take orders and bills through it.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_mario-pos._tcp</string>
+	</array>
 </dict>
 </plist>

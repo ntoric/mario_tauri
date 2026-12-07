@@ -29,7 +29,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String _searchQuery = '';
 
   // Rotating card accents, all within the brand palette.
-  static final List<Color> _cardAccents = [
+  static List<Color> get _cardAccents => [
     AppColors.primary,
     AppColors.success,
     AppColors.secondary,

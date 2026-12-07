@@ -23,16 +23,49 @@ class SessionExpiredException implements Exception {
   String toString() => message;
 }
 
+/// A local-network request was refused by the desktop (phone not paired or
+/// blocked, desktop signed out, mobile connections off). [code] is the
+/// desktop's machine-readable reason, e.g. `lan_unpaired`.
+class LocalLinkException implements Exception {
+  final String message;
+  final String? code;
+  final int status;
+  const LocalLinkException(this.message, {this.code, this.status = 0});
+
+  @override
+  String toString() => message;
+}
+
 class ApiService {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
   ApiService._internal();
 
-  String _baseUrl = const String.fromEnvironment(
+  static const String cloudUrl = String.fromEnvironment(
     'API_URL',
     defaultValue: 'https://mario-api.ntoric.com/api',
   );
+  String _baseUrl = cloudUrl;
   String? _token;
+
+  // Local mode: talking to the desktop app on the local network instead of
+  // the cloud. The desktop's device token is held in memory only; the cloud
+  // session token in secure storage is left untouched.
+  bool _local = false;
+  bool get isLocal => _local;
+
+  void useLocal(String baseUrl, String token) {
+    _local = true;
+    _baseUrl = baseUrl;
+    _token = token;
+  }
+
+  /// Back to the cloud API with the stored cloud session (if any).
+  Future<void> useCloud() async {
+    _local = false;
+    _baseUrl = cloudUrl;
+    _token = await _secureStorage.read(key: _tokenKey);
+  }
 
   // Session tokens are Bearer credentials, so they live in the platform
   // keystore (Keychain on iOS, Keystore on Android) rather than plain
@@ -116,6 +149,7 @@ class ApiService {
 
   /// Invalidates the server-side session, then clears the local token.
   Future<void> logout() async {
+    if (_local) return; // no cloud session in local mode
     try {
       await _post('$_baseUrl/auth/logout');
     } catch (_) {
@@ -128,13 +162,28 @@ class ApiService {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return null;
       return jsonDecode(response.body);
-    } else if (response.statusCode == 401) {
+    }
+    Map<String, dynamic>? body;
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic>) body = decoded;
+    } catch (_) {}
+    final message = body?['error']?.toString() ?? 'Request failed';
+    final code = body?['code']?.toString();
+    if (_local &&
+        (response.statusCode == 401 ||
+            (code != null &&
+                const {'lan_blocked', 'lan_disabled', 'desktop_signed_out'}
+                    .contains(code)))) {
+      // Never touch the cloud session for a local-network refusal.
+      throw LocalLinkException(message,
+          code: code, status: response.statusCode);
+    }
+    if (response.statusCode == 401) {
       await clearToken();
       throw const SessionExpiredException();
-    } else {
-      final error = jsonDecode(response.body);
-      throw Exception(error['error'] ?? 'Request failed');
     }
+    throw Exception(message);
   }
 
   // Auth

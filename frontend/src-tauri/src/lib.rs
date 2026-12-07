@@ -1,4 +1,5 @@
 mod auth;
+mod lan;
 mod local_db;
 mod printer;
 mod sync;
@@ -244,6 +245,11 @@ pub fn run() {
             local_db::business::store_list,
             local_db::business::store_get,
             local_db::business::store_update,
+            lan::lan_status,
+            lan::lan_set_enabled,
+            lan::lan_new_pairing_code,
+            lan::lan_set_device_blocked,
+            lan::lan_forget_device,
             auth::auth_login,
             auth::auth_restore,
             auth::auth_refresh_session,
@@ -276,6 +282,10 @@ pub fn run() {
                 // Background cloud sync of the local catalog.
                 if let Err(e) = sync::start(app.handle()) {
                     eprintln!("[sync] Failed to start: {e}");
+                }
+                // Local-network server for the mobile app.
+                if let Err(e) = lan::start(app.handle()) {
+                    eprintln!("[lan] Failed to start: {e}");
                 }
             }
 
