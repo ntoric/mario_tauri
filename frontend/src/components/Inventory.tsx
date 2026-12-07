@@ -1,3 +1,5 @@
+import { OfflineNotice } from './OnlineOnly';
+import { useCloudConnection } from '../hooks/useCloudConnection';
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Plus, Edit2, Trash2, X, Loader2, Search, Package, PackagePlus, PackageMinus, SlidersHorizontal, Boxes, IndianRupee, AlertTriangle, Receipt } from 'lucide-react';
 import { useDataStore, useAuthStore } from '../stores';
@@ -117,6 +119,9 @@ const Inventory: React.FC = () => {
     else if (activeTab === 'transactions') fetchRawMaterialTransactions({ page: 1, limit: PAGE_SIZE });
   }, [activeTab, fetchRawMaterialPurchases, fetchRawMaterialTransactions]);
 
+  // The consumption report is computed by the cloud.
+  const { connected, checking: checkingConnection, retry: retryConnection } = useCloudConnection();
+
   const loadConsumption = useCallback(async (start?: string, end?: string) => {
     if (!currentStoreId) return;
     setLoadingConsumption(true);
@@ -130,10 +135,10 @@ const Inventory: React.FC = () => {
   }, [currentStoreId]);
 
   useEffect(() => {
-    if (activeTab === 'consumption' && !consumptionReport && !loadingConsumption) {
+    if (activeTab === 'consumption' && connected && !consumptionReport && !loadingConsumption) {
       loadConsumption();
     }
-  }, [activeTab, consumptionReport, loadingConsumption, loadConsumption]);
+  }, [activeTab, connected, consumptionReport, loadingConsumption, loadConsumption]);
 
   const materialById = useMemo(() => {
     const map: Record<string, RawMaterial> = {};
@@ -1345,7 +1350,14 @@ const Inventory: React.FC = () => {
       )}
 
       {/* Consumption Tab */}
-      {activeTab === 'consumption' && (
+      {activeTab === 'consumption' && !connected && (
+        <OfflineNotice
+          text="The consumption report is prepared by the cloud, so it needs an internet connection. Stock, purchases and transactions keep working offline."
+          checking={checkingConnection}
+          onRetry={() => void retryConnection()}
+        />
+      )}
+      {activeTab === 'consumption' && connected && (
         <>
           {loadingConsumption ? (
             <div className="inv-card">

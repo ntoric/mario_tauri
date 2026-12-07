@@ -594,3 +594,16 @@ func Compute(in Input) (Result, error) {
 
 	return res, nil
 }
+
+// ValidHSNLen reports whether s is a 4, 6 or 8 digit HSN/SAC code.
+func ValidHSNLen(s string) bool {
+	if len(s) != 4 && len(s) != 6 && len(s) != 8 {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}

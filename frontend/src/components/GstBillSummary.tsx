@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { previewBill } from '../services/nativeSync';
 import { ChevronRight } from 'lucide-react';
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/currency';
@@ -38,7 +39,7 @@ const GstBillSummary: React.FC<{
     if (!taxEnabled) return;
     let live = true;
     const t = setTimeout(() => {
-      api.previewBill({
+      previewBill({
         storeId: props.storeId,
         orderId: props.orderId || undefined,
         items: props.items,

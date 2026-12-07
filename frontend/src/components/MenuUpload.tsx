@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { syncNow } from '../services/nativeSync';
 import {
   Upload, Sparkles, Loader2, AlertCircle, Check, FileText, ImageIcon, RefreshCw,
   Code, Eye, Save, X, Plus, ArrowRight, Search, Columns, List,
@@ -381,7 +382,9 @@ const MenuUpload: React.FC = () => {
       cache.delete(cacheKeys.categories(selectedStoreId));
       cache.delete(cacheKeys.items(selectedStoreId));
       await loadCurrentMenu(selectedStoreId);
-      // Refresh the global dataStore too (in case the admin is viewing that store).
+      // Pull the imported menu into the desktop's local DB, then refresh the
+      // global dataStore too (in case the admin is viewing that store).
+      await syncNow().catch(() => null);
       await Promise.all([fetchCategories(), fetchItems()]);
     } catch (err: any) {
       setError(err.message || 'Failed to import menu');

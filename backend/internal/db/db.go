@@ -817,6 +817,211 @@ func runMigrations(db *sql.DB, cfg *config.Config) error {
 		 WHERE t.type = 'consumption' AND t.reference_id = b.order_id
 		   AND b.invoice_no IS NOT NULL AND b.invoice_no <> ''`,
 		`UPDATE raw_material_purchases SET remaining_qty = quantity WHERE remaining_qty IS NULL`,
+
+		// ---- Desktop offline sync (categories + items) ----
+		// change_events is the cloud-side change log. (Deliberately not named
+		// sync_events: an older offline branch created a sync_events table
+		// with a different shape in some databases.) Every insert/update/delete
+		// on a synced table appends one row (via trigger, so every code path is
+		// covered). origin_device is set when the change came from a desktop
+		// push, so that device does not pull its own change back.
+		`CREATE TABLE IF NOT EXISTS change_events (
+			id BIGSERIAL PRIMARY KEY,
+			store_id VARCHAR(255) NOT NULL,
+			entity VARCHAR(30) NOT NULL,
+			entity_id VARCHAR(255) NOT NULL,
+			op VARCHAR(10) NOT NULL,
+			payload JSONB NOT NULL,
+			origin_device VARCHAR(255),
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_change_events_store_id ON change_events (store_id, id)`,
+		// Per-device acknowledgement of each pulled event — an event is
+		// delivered to a device until that device acks it, exactly once.
+		`CREATE TABLE IF NOT EXISTS change_event_acks (
+			device_id VARCHAR(255) NOT NULL,
+			event_id BIGINT NOT NULL REFERENCES change_events(id) ON DELETE CASCADE,
+			acked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			PRIMARY KEY (device_id, event_id)
+		)`,
+		// Idempotency ledger for events pushed by desktops: an event id is
+		// applied at most once; re-sends get the recorded result back.
+		`CREATE TABLE IF NOT EXISTS sync_inbox (
+			event_id VARCHAR(255) PRIMARY KEY,
+			device_id VARCHAR(255) NOT NULL,
+			store_id VARCHAR(255) NOT NULL,
+			entity VARCHAR(30) NOT NULL,
+			entity_id VARCHAR(255) NOT NULL,
+			op VARCHAR(30) NOT NULL,
+			status VARCHAR(20) NOT NULL,
+			error TEXT,
+			applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)`,
+		// ---- Desktop device keys ----
+		// Long-lived credential issued to a desktop app at login. Only the
+		// SHA-256 of the key is stored. A key stays valid until revoked:
+		// logout, re-login on the same device, password change/reset, user
+		// deactivation or deletion. The desktop exchanges it for short-lived
+		// sessions (POST /api/auth/device/session).
+		`CREATE TABLE IF NOT EXISTS device_keys (
+			id VARCHAR(255) PRIMARY KEY,
+			user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			device_id VARCHAR(255) NOT NULL,
+			device_name VARCHAR(255),
+			key_hash CHAR(64) NOT NULL UNIQUE,
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+			last_used_at TIMESTAMP,
+			revoked_at TIMESTAMP,
+			revoked_reason VARCHAR(50)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_device_keys_user ON device_keys (user_id) WHERE revoked_at IS NULL`,
+		`CREATE INDEX IF NOT EXISTS idx_device_keys_device ON device_keys (device_id) WHERE revoked_at IS NULL`,
+		// Operation names like "set_default" exceed the original VARCHAR(10).
+		`ALTER TABLE sync_inbox ALTER COLUMN op TYPE VARCHAR(30)`,
+		`CREATE OR REPLACE FUNCTION record_sync_event() RETURNS TRIGGER AS $$
+DECLARE
+	rec RECORD;
+	op TEXT;
+BEGIN
+	IF TG_OP = 'DELETE' THEN
+		rec := OLD; op := 'delete';
+	ELSE
+		rec := NEW; op := 'upsert';
+	END IF;
+	-- Skip no-op updates (only the audit timestamp changed).
+	IF TG_OP = 'UPDATE' AND (to_jsonb(NEW) - 'modified_at') = (to_jsonb(OLD) - 'modified_at') THEN
+		RETURN NULL;
+	END IF;
+	IF rec.store_id IS NULL THEN
+		RETURN NULL;
+	END IF;
+	INSERT INTO change_events (store_id, entity, entity_id, op, payload, origin_device)
+	VALUES (rec.store_id, TG_ARGV[0], rec.id, op, to_jsonb(rec),
+	        NULLIF(current_setting('mario.sync_origin', true), ''));
+	RETURN NULL;
+END;
+$$ LANGUAGE plpgsql`,
+		`DROP TRIGGER IF EXISTS trg_sync_categories ON categories`,
+		`CREATE TRIGGER trg_sync_categories AFTER INSERT OR UPDATE OR DELETE ON categories FOR EACH ROW EXECUTE FUNCTION record_sync_event('category')`,
+		`DROP TRIGGER IF EXISTS trg_sync_items ON items`,
+		`CREATE TRIGGER trg_sync_items AFTER INSERT OR UPDATE OR DELETE ON items FOR EACH ROW EXECUTE FUNCTION record_sync_event('item')`,
+		`DROP TRIGGER IF EXISTS trg_sync_expense_categories ON expense_categories`,
+		`CREATE TRIGGER trg_sync_expense_categories AFTER INSERT OR UPDATE OR DELETE ON expense_categories FOR EACH ROW EXECUTE FUNCTION record_sync_event('expense_category')`,
+		`DROP TRIGGER IF EXISTS trg_sync_expenses ON expenses`,
+		`CREATE TRIGGER trg_sync_expenses AFTER INSERT OR UPDATE OR DELETE ON expenses FOR EACH ROW EXECUTE FUNCTION record_sync_event('expense')`,
+		`DROP TRIGGER IF EXISTS trg_sync_raw_materials ON raw_materials`,
+		`CREATE TRIGGER trg_sync_raw_materials AFTER INSERT OR UPDATE OR DELETE ON raw_materials FOR EACH ROW EXECUTE FUNCTION record_sync_event('raw_material')`,
+		`DROP TRIGGER IF EXISTS trg_sync_raw_material_purchases ON raw_material_purchases`,
+		`CREATE TRIGGER trg_sync_raw_material_purchases AFTER INSERT OR UPDATE OR DELETE ON raw_material_purchases FOR EACH ROW EXECUTE FUNCTION record_sync_event('raw_material_purchase')`,
+		`DROP TRIGGER IF EXISTS trg_sync_raw_material_transactions ON raw_material_transactions`,
+		`CREATE TRIGGER trg_sync_raw_material_transactions AFTER INSERT OR UPDATE OR DELETE ON raw_material_transactions FOR EACH ROW EXECUTE FUNCTION record_sync_event('raw_material_transaction')`,
+		`DROP TRIGGER IF EXISTS trg_sync_item_recipes ON item_recipes`,
+		`CREATE TRIGGER trg_sync_item_recipes AFTER INSERT OR UPDATE OR DELETE ON item_recipes FOR EACH ROW EXECUTE FUNCTION record_sync_event('item_recipe')`,
+		// ---- Desktop sync: orders & bills ----
+		// An order (or bill) syncs as ONE event carrying the row plus its items
+		// (or lines). Deferred constraint triggers run at commit, so the event
+		// holds the final state; a per-transaction flag emits it only once even
+		// when many rows of the order changed.
+		`CREATE OR REPLACE FUNCTION record_order_event() RETURNS TRIGGER AS $$
+DECLARE
+	oid TEXT;
+	flag TEXT;
+	payload JSONB;
+	sid TEXT;
+BEGIN
+	IF TG_TABLE_NAME = 'orders' THEN
+		IF TG_OP = 'DELETE' THEN oid := OLD.id; ELSE oid := NEW.id; END IF;
+	ELSE
+		IF TG_OP = 'DELETE' THEN oid := OLD.order_id; ELSE oid := NEW.order_id; END IF;
+	END IF;
+	IF oid IS NULL THEN RETURN NULL; END IF;
+	flag := 'mario.oevt_' || md5(oid);
+	IF current_setting(flag, true) = '1' THEN RETURN NULL; END IF;
+	PERFORM set_config(flag, '1', true);
+	SELECT to_jsonb(o) || jsonb_build_object('items', COALESCE(
+	         (SELECT jsonb_agg(to_jsonb(oi) ORDER BY oi.id) FROM order_items oi WHERE oi.order_id = o.id), '[]'::jsonb)),
+	       o.store_id
+	  INTO payload, sid FROM orders o WHERE o.id = oid;
+	IF sid IS NULL THEN RETURN NULL; END IF;
+	INSERT INTO change_events (store_id, entity, entity_id, op, payload, origin_device)
+	VALUES (sid, 'order', oid, 'upsert', payload, NULLIF(current_setting('mario.sync_origin', true), ''));
+	RETURN NULL;
+END;
+$$ LANGUAGE plpgsql`,
+		`CREATE OR REPLACE FUNCTION record_bill_event() RETURNS TRIGGER AS $$
+DECLARE
+	bid TEXT;
+	flag TEXT;
+	payload JSONB;
+	sid TEXT;
+BEGIN
+	IF TG_TABLE_NAME = 'bills' THEN
+		IF TG_OP = 'DELETE' THEN bid := OLD.id; ELSE bid := NEW.id; END IF;
+	ELSE
+		IF TG_OP = 'DELETE' THEN bid := OLD.bill_id; ELSE bid := NEW.bill_id; END IF;
+	END IF;
+	IF bid IS NULL THEN RETURN NULL; END IF;
+	flag := 'mario.bevt_' || md5(bid);
+	IF current_setting(flag, true) = '1' THEN RETURN NULL; END IF;
+	PERFORM set_config(flag, '1', true);
+	SELECT to_jsonb(b) || jsonb_build_object('lines', COALESCE(
+	         (SELECT jsonb_agg(to_jsonb(bl) ORDER BY bl.id) FROM bill_lines bl WHERE bl.bill_id = b.id), '[]'::jsonb)),
+	       b.store_id
+	  INTO payload, sid FROM bills b WHERE b.id = bid;
+	IF sid IS NULL THEN RETURN NULL; END IF;
+	INSERT INTO change_events (store_id, entity, entity_id, op, payload, origin_device)
+	VALUES (sid, 'bill', bid, 'upsert', payload, NULLIF(current_setting('mario.sync_origin', true), ''));
+	RETURN NULL;
+END;
+$$ LANGUAGE plpgsql`,
+		// Stores have no store_id column: the store's own id scopes its event.
+		`CREATE OR REPLACE FUNCTION record_store_event() RETURNS TRIGGER AS $$
+BEGIN
+	IF TG_OP = 'DELETE' THEN RETURN NULL; END IF;
+	IF TG_OP = 'UPDATE' AND (to_jsonb(NEW) - 'modified_at') = (to_jsonb(OLD) - 'modified_at') THEN
+		RETURN NULL;
+	END IF;
+	INSERT INTO change_events (store_id, entity, entity_id, op, payload, origin_device)
+	VALUES (NEW.id, 'store', NEW.id, 'upsert', to_jsonb(NEW), NULLIF(current_setting('mario.sync_origin', true), ''));
+	RETURN NULL;
+END;
+$$ LANGUAGE plpgsql`,
+		`DROP TRIGGER IF EXISTS trg_sync_orders ON orders`,
+		`CREATE CONSTRAINT TRIGGER trg_sync_orders AFTER INSERT OR UPDATE OR DELETE ON orders DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION record_order_event()`,
+		`DROP TRIGGER IF EXISTS trg_sync_order_items ON order_items`,
+		`CREATE CONSTRAINT TRIGGER trg_sync_order_items AFTER INSERT OR UPDATE OR DELETE ON order_items DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION record_order_event()`,
+		`DROP TRIGGER IF EXISTS trg_sync_bills ON bills`,
+		`CREATE CONSTRAINT TRIGGER trg_sync_bills AFTER INSERT OR UPDATE OR DELETE ON bills DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION record_bill_event()`,
+		`DROP TRIGGER IF EXISTS trg_sync_bill_lines ON bill_lines`,
+		`CREATE CONSTRAINT TRIGGER trg_sync_bill_lines AFTER INSERT OR UPDATE OR DELETE ON bill_lines DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION record_bill_event()`,
+		`DROP TRIGGER IF EXISTS trg_sync_stores ON stores`,
+		`CREATE TRIGGER trg_sync_stores AFTER INSERT OR UPDATE ON stores FOR EACH ROW EXECUTE FUNCTION record_store_event()`,
+		`DROP TRIGGER IF EXISTS trg_sync_tables ON tables`,
+		`CREATE TRIGGER trg_sync_tables AFTER INSERT OR UPDATE OR DELETE ON tables FOR EACH ROW EXECUTE FUNCTION record_sync_event('table')`,
+		`DROP TRIGGER IF EXISTS trg_sync_table_sections ON table_sections`,
+		`CREATE TRIGGER trg_sync_table_sections AFTER INSERT OR UPDATE OR DELETE ON table_sections FOR EACH ROW EXECUTE FUNCTION record_sync_event('table_section')`,
+		// Invoice number blocks reserved by desktops from the store's invoice
+		// series (doc_series) so they can issue bills offline.
+		`CREATE TABLE IF NOT EXISTS invoice_blocks (
+			id VARCHAR(255) PRIMARY KEY,
+			store_id VARCHAR(255) NOT NULL,
+			device_id VARCHAR(255) NOT NULL,
+			fy VARCHAR(4) NOT NULL,
+			prefix VARCHAR(5) NOT NULL,
+			start_seq INTEGER NOT NULL,
+			end_seq INTEGER NOT NULL,
+			created_by VARCHAR(255),
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_invoice_blocks_store_device ON invoice_blocks (store_id, device_id, fy)`,
+		// Purchase ids pushed by desktops that the cloud merged into an
+		// existing batch: later ops on the device-side id resolve here.
+		`CREATE TABLE IF NOT EXISTS sync_id_aliases (
+			alias_id VARCHAR(255) PRIMARY KEY,
+			store_id VARCHAR(255) NOT NULL,
+			canonical_id VARCHAR(255) NOT NULL,
+			created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+		)`,
 		// Backfill: allocate existing stock-outs FIFO per material.
 		`WITH outs AS (
 			SELECT material_id, -SUM(quantity) AS out_qty

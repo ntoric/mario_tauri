@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { createParcelOrder } from '../services/nativeSync';
 import { X, Plus, Minus, Trash2, Search, Printer, Package, ChevronDown, ShoppingCart } from 'lucide-react';
 import { useDataStore, useUIStore, useAuthStore } from '../stores';
 import { formatCurrency } from '../utils/currency';
@@ -195,7 +196,7 @@ const ParcelOrderModal: React.FC = () => {
         customerMobile: customerMobile.trim(),
       };
 
-      const createdOrder = await api.createParcelOrder(payload);
+      const createdOrder = await createParcelOrder(useAuthStore.getState().currentStoreId || '', useAuthStore.getState().user?.id || '', payload);
 
       // Print KOT if enabled for the store
       if (!skipKot && currentStore?.kotPrintEnabled && createdOrder?.id) {

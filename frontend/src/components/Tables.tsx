@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { requestSync } from '../services/nativeSync';
 import { Plus, Trash2, Grid3X3, List, Printer, X, ArrowRightLeft, ArrowRight, Loader2, Package, Filter, ChevronDown, HelpCircle, Combine, Eye, MoreVertical, Layers, Pencil, Check, Star, SlidersHorizontal } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore, useAuthStore, useTableLayoutStore } from '../stores';
@@ -105,6 +106,9 @@ const Tables: React.FC = () => {
             if (syncTimer !== null) return;
             syncTimer = window.setTimeout(() => {
               syncTimer = null;
+              // Desktop: a cloud-side change (e.g. the mobile app) must be
+              // pulled into the local DB; the sync refreshes the view.
+              requestSync();
               void syncTablesAndOrders();
             }, 250);
           }

@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
+import { getBillFresh } from '../services/nativeSync';
 import { Eye, Calendar, Search, Receipt, Package, X, Printer, CalendarDays, Ban, Combine, FileText, Download, Minus, Plus, SlidersHorizontal } from 'lucide-react';
 import { useDataStore, useAuthStore } from '../stores';
 import { usePageHeader } from '../contexts/PageHeaderContext';
@@ -66,7 +67,7 @@ const History: React.FC = () => {
   const buildBillJob = async (order: Order) => {
     let associatedBill = await findBillForOrder(order.id);
     if (associatedBill?.fy && !associatedBill.lines?.length) {
-      associatedBill = await api.getBill(associatedBill.id);
+      associatedBill = await getBillFresh(associatedBill.id);
     }
     if (associatedBill?.fy && associatedBill.lines?.length) {
       return buildInvoicePrintJob(associatedBill, currentStore!, order.items)!;
@@ -201,7 +202,7 @@ const History: React.FC = () => {
     let cancelled = false;
     (async () => {
       try {
-        const full = associated.lines?.length ? associated : await api.getBill(associated.id);
+        const full = associated.lines?.length ? associated : await getBillFresh(associated.id);
         if (cancelled) return;
         setViewingGstBill(full);
         if (currentStore?.id) {
@@ -388,7 +389,7 @@ const History: React.FC = () => {
       notify.success(`Credit note ${cn.creditNoteNo} issued`);
       // Refresh the bill (creditedQuantity/creditedTotal changed) and its CN list
       try {
-        const refreshed = await api.getBill(cnModalBill.id);
+        const refreshed = await getBillFresh(cnModalBill.id);
         setViewingGstBill(refreshed);
         await fetchBills();
       } catch { /* list will refresh on next open */ }

@@ -7,6 +7,8 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Button } from '../components/ui/Button';
 import Pagination from '../components/ui/Pagination';
 import notify from '../utils/toast';
+import { OfflineNotice } from './OnlineOnly';
+import { useCloudConnection } from '../hooks/useCloudConnection';
 
 const PAGE_SIZE = 10;
 
@@ -30,11 +32,15 @@ const Users: React.FC = () => {
   const { confirm, confirmState, handleConfirm, handleCancel } = useConfirm();
   const [showModal, setShowModal] = useState(false);
 
-  // Fetch data on mount
+  // User management always talks to the cloud (see the offline notice below).
+  const { connected, checking, retry } = useCloudConnection();
+
+  // Fetch data on mount, and again once the connection is back.
   useEffect(() => {
+    if (!connected) return;
     fetchUsers();
     fetchStores();
-  }, [fetchUsers, fetchStores]);
+  }, [fetchUsers, fetchStores, connected]);
   const [showPasswordModal, setShowPasswordModal] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [editingUser, setEditingUser] = useState<any>(null);
@@ -239,18 +245,33 @@ const Users: React.FC = () => {
       title: 'User Management',
       subtitle: 'Manage system users and permissions',
       actions: (
-        <button className="gr-btn gr-btn--primary" onClick={() => openModal()}>
+        <button
+          className="gr-btn gr-btn--primary"
+          onClick={() => openModal()}
+          disabled={!connected}
+          title={connected ? undefined : 'Connect to the internet to add users'}
+        >
           <Plus size={18} />
           Add User
         </button>
       ),
     });
-  }, [setHeaderContent]);
+  }, [setHeaderContent, connected]);
 
   const paginatedUsers = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
     return users.slice(start, start + PAGE_SIZE);
   }, [users, currentPage]);
+
+  if (!connected) {
+    return (
+      <OfflineNotice
+        text="User management needs an internet connection. Connect to the internet to view, add or change users. Billing and everything else keep working offline."
+        checking={checking}
+        onRetry={() => void retry()}
+      />
+    );
+  }
 
   return (
     <div>

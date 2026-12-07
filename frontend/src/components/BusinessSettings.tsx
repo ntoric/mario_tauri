@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { getNextInvoiceNo, syncNow } from '../services/nativeSync';
 import { Save, Store, Printer, Receipt, Building2, RefreshCw, AlertCircle, Check, Upload, Trash2, Image, Percent, Package, Usb, ChefHat, Wifi, Zap, LifeBuoy, Sparkles } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { useDataStore, useAuthStore } from '../stores';
@@ -145,7 +146,7 @@ const BusinessSettings: React.FC = () => {
         otherEcoGstin: currentStore.otherEcoGstin || '',
       });
       fetchGstMeta().catch(() => {});
-      api.getNextInvoiceNo(currentStore.id).then(setNextInvoiceNo).catch(() => setNextInvoiceNo(''));
+      getNextInvoiceNo(currentStore.id).then(setNextInvoiceNo).catch(() => setNextInvoiceNo(''));
     }
   }, [currentStore]);
 
@@ -270,7 +271,10 @@ const BusinessSettings: React.FC = () => {
       // With tax off the GST fields are hidden, so only the toggle is saved
       // (the stored GST profile is kept for when tax is turned back on).
       await updateStore(currentStore.id, taxSettings.taxEnabled
-        ? { taxEnabled: true, defaultTaxPercent: taxSettings.defaultTaxPercent, ...gstSettings }
+        ? {
+            taxEnabled: true, defaultTaxPercent: taxSettings.defaultTaxPercent, ...gstSettings,
+            gstRegistrationType: gstSettings.gstRegistrationType as 'regular' | 'composition' | 'unregistered',
+          }
         : { taxEnabled: false });
       notify.success('Tax settings saved');
     } catch (error: any) {
@@ -311,7 +315,8 @@ const BusinessSettings: React.FC = () => {
     try {
       await api.uploadStoreLogo(currentStore.id, logoPreview);
       notify.success('Logo uploaded successfully');
-      // Refresh stores to get updated logo URL
+      // Desktop: pull the new logo into the local copy before refreshing.
+      await syncNow().catch(() => null);
       await fetchStores();
     } catch (error) {
       notify.error('Failed to upload logo');
@@ -330,7 +335,8 @@ const BusinessSettings: React.FC = () => {
       await api.deleteStoreLogo(currentStore.id);
       setLogoPreview(null);
       notify.success('Logo removed');
-      // Refresh stores to get updated logo URL
+      // Desktop: pull the new logo into the local copy before refreshing.
+      await syncNow().catch(() => null);
       await fetchStores();
     } catch (error) {
       notify.error('Failed to remove logo');

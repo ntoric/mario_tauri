@@ -211,7 +211,10 @@ async fn fetch_update<R: Runtime>(
             }
         }
         if attempt < UPDATE_CHECK_ATTEMPTS {
-            tokio::time::sleep(std::time::Duration::from_secs(UPDATE_CHECK_RETRY_DELAY_SECS)).await;
+            tokio::time::sleep(std::time::Duration::from_secs(
+                UPDATE_CHECK_RETRY_DELAY_SECS,
+            ))
+            .await;
         }
     }
 
@@ -297,8 +300,9 @@ async fn download_install_and_restart<R: Runtime>(
     update
         .download_and_install(
             move |chunk_len, content_len| {
-                let total_downloaded =
-                    downloaded_for_chunks.fetch_add(chunk_len as u64, Ordering::Relaxed) + chunk_len as u64;
+                let total_downloaded = downloaded_for_chunks
+                    .fetch_add(chunk_len as u64, Ordering::Relaxed)
+                    + chunk_len as u64;
                 let percent = content_len.map(|total| {
                     if total == 0 {
                         0.0

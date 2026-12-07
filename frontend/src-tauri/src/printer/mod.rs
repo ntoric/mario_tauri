@@ -25,7 +25,7 @@ pub trait PrinterService {
 
 #[cfg(all(not(feature = "go-printer"), not(target_os = "windows")))]
 pub use service::USBPrinterService;
-#[cfg(all(not(feature = "go-printer"), target_os = "windows"))]
-pub use service_windows::WindowsPrinterService;
 #[cfg(feature = "go-printer")]
 pub use service_go::GoPrinterService;
+#[cfg(all(not(feature = "go-printer"), target_os = "windows"))]
+pub use service_windows::WindowsPrinterService;

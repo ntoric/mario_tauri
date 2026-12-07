@@ -19,6 +19,15 @@
     "allow-app-version",
     "allow-check-for-updates",
     "allow-download-and-install-update",
+    "allow-local-db-info",
+    "allow-local-catalog",
+    "allow-local-expenses",
+    "allow-local-inventory",
+    "allow-local-pos",
+    "allow-local-tables",
+    "allow-local-business",
+    "allow-sync",
+    "allow-native-auth",
     "store:default"
   ]
 }

@@ -1,6 +1,7 @@
 /// <reference types="vite/client" />
 
 import { authStorage, AUTH_KEYS } from './authStorage';
+import { hasNativeAuth, nativeRefreshSession } from './nativeAuth';
 
 export const API_URL = import.meta.env.VITE_BACKEND_URL ||
   import.meta.env.VITE_API_URL ||
@@ -20,9 +21,17 @@ class ApiService {
     this.token = (await authStorage.getItem('cafe_token')) ?? null;
   }
 
+  private tokenListeners: Array<(token: string) => void> = [];
+
   setToken(token: string) {
     this.token = token;
     void authStorage.setItem('cafe_token', token);
+    for (const cb of this.tokenListeners) cb(token);
+  }
+
+  /** Notified whenever the session token changes (login, desktop session refresh). */
+  onTokenChange(cb: (token: string) => void) {
+    this.tokenListeners.push(cb);
   }
 
   getToken(): string | null {
@@ -41,7 +50,7 @@ class ApiService {
     }
   }
 
-  private async fetch(endpoint: string, options: RequestInit = {}, skipAuthRedirect = false) {
+  private async fetch(endpoint: string, options: RequestInit = {}, skipAuthRedirect = false, retried = false): Promise<any> {
     const url = `${API_URL}${endpoint}`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -58,9 +67,20 @@ class ApiService {
       headers,
     });
 
+    // Desktop app: an expired session is renewed from the device key and the
+    // request retried once. If the key itself was rejected, the native layer
+    // fires `auth-revoked` and the app signs the user out.
+    if (response.status === 401 && !skipAuthRedirect && !retried && await hasNativeAuth()) {
+      const renewed = await nativeRefreshSession();
+      if (renewed?.token) {
+        this.setToken(renewed.token);
+        return this.fetch(endpoint, options, skipAuthRedirect, true);
+      }
+    }
+
     if (!response.ok) {
       console.error(`[API ERROR] Request failed: ${response.status} ${response.statusText}`);
-      if (response.status === 401 && !skipAuthRedirect) {
+      if (response.status === 401 && !skipAuthRedirect && !(await hasNativeAuth())) {
         console.error('[API ERROR] 401 Unauthorized - clearing token and redirecting to login');
         this.clearToken();
         window.location.replace('/#/login');

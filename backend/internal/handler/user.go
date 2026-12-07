@@ -5,6 +5,7 @@ import (
 
 	"cafe-backend/internal/middleware"
 	"cafe-backend/internal/models"
+	"cafe-backend/internal/repository"
 
 	"cafe-backend/internal/security"
 
@@ -250,12 +251,10 @@ func (h *Handler) UpdateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Revoke all sessions when the account is deactivated.
-	if h.Sessions != nil {
-		if v, exists := updates["is_active"]; exists {
-			if b, ok := v.(bool); ok && !b {
-				h.Sessions.DeleteUserSessions(r.Context(), id)
-			}
+	// Revoke all sessions and desktop device keys when the account is deactivated.
+	if v, exists := updates["is_active"]; exists {
+		if b, ok := v.(bool); ok && !b {
+			h.revokeUserAccess(r.Context(), id, repository.DeviceKeyRevokedDeactivated)
 		}
 	}
 
@@ -326,9 +325,7 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if h.Sessions != nil {
-		h.Sessions.DeleteUserSessions(r.Context(), id)
-	}
+	h.revokeUserAccess(r.Context(), id, repository.DeviceKeyRevokedUserDeleted)
 
 	h.writeJSON(w, http.StatusOK, map[string]string{"message": "User deleted"})
 }
@@ -377,11 +374,9 @@ func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Password change invalidates every session, including this one — the
-	// client must log in again.
-	if h.Sessions != nil {
-		h.Sessions.DeleteUserSessions(r.Context(), claims.ID)
-	}
+	// Password change invalidates every session and device key, including
+	// this one — the client must log in again.
+	h.revokeUserAccess(r.Context(), claims.ID, repository.DeviceKeyRevokedUserChanged)
 
 	h.writeJSON(w, http.StatusOK, map[string]string{"message": "Password changed successfully"})
 }
@@ -452,9 +447,7 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if h.Sessions != nil {
-		h.Sessions.DeleteUserSessions(r.Context(), id)
-	}
+	h.revokeUserAccess(r.Context(), id, repository.DeviceKeyRevokedUserChanged)
 
 	h.writeJSON(w, http.StatusOK, map[string]string{"message": "Password reset successfully"})
 }

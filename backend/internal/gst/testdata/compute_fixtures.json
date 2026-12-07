@@ -1,0 +1,1580 @@
+[
+  {
+    "name": "regular exclusive mixed rates",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "c",
+          "Name": "Bottled Water",
+          "HSN": "2201",
+          "Quantity": 1,
+          "UnitPrice": 20,
+          "TaxRate": 18,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "d",
+          "Name": "Fresh Milk",
+          "HSN": "0401",
+          "Quantity": 2,
+          "UnitPrice": 27.75,
+          "TaxRate": 0,
+          "TaxCategory": "exempt"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 0,
+          "taxableValue": 268.5,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 6.71,
+          "sgstRate": 2.5,
+          "sgst": 6.71,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 281.92
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 0,
+          "taxableValue": 66.66,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 1.67,
+          "sgstRate": 2.5,
+          "sgst": 1.67,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 70
+        },
+        {
+          "itemId": "c",
+          "name": "Bottled Water",
+          "hsn": "2201",
+          "unit": "NOS",
+          "taxCategory": "taxable",
+          "quantity": 1,
+          "unitPrice": 20,
+          "gross": 20,
+          "discount": 0,
+          "taxableValue": 20,
+          "taxRate": 18,
+          "cgstRate": 9,
+          "cgst": 1.8,
+          "sgstRate": 9,
+          "sgst": 1.8,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 23.6
+        },
+        {
+          "itemId": "d",
+          "name": "Fresh Milk",
+          "hsn": "0401",
+          "unit": "NOS",
+          "taxCategory": "exempt",
+          "quantity": 2,
+          "unitPrice": 27.75,
+          "gross": 55.5,
+          "discount": 0,
+          "taxableValue": 55.5,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 55.5
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 0,
+          "taxableValue": 55.5,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 5,
+          "taxableValue": 335.16,
+          "cgst": 8.38,
+          "sgst": 8.38,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 18,
+          "taxableValue": 20,
+          "cgst": 1.8,
+          "sgst": 1.8,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 410.66,
+      "discount": 0,
+      "taxableValue": 410.66,
+      "cgst": 10.18,
+      "sgst": 10.18,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 20.36,
+      "roundOff": -0.02,
+      "total": 431,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2CS",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "regular exclusive with odd discount",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "c",
+          "Name": "Bottled Water",
+          "HSN": "2201",
+          "Quantity": 1,
+          "UnitPrice": 20,
+          "TaxRate": 18,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "d",
+          "Name": "Fresh Milk",
+          "HSN": "0401",
+          "Quantity": 2,
+          "UnitPrice": 27.75,
+          "TaxRate": 0,
+          "TaxCategory": "exempt"
+        }
+      ],
+      "Discount": 17.37,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 11.36,
+          "taxableValue": 257.14,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 6.43,
+          "sgstRate": 2.5,
+          "sgst": 6.43,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 270
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 2.82,
+          "taxableValue": 63.84,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 1.6,
+          "sgstRate": 2.5,
+          "sgst": 1.6,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 67.04
+        },
+        {
+          "itemId": "c",
+          "name": "Bottled Water",
+          "hsn": "2201",
+          "unit": "NOS",
+          "taxCategory": "taxable",
+          "quantity": 1,
+          "unitPrice": 20,
+          "gross": 20,
+          "discount": 0.85,
+          "taxableValue": 19.15,
+          "taxRate": 18,
+          "cgstRate": 9,
+          "cgst": 1.72,
+          "sgstRate": 9,
+          "sgst": 1.72,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 22.59
+        },
+        {
+          "itemId": "d",
+          "name": "Fresh Milk",
+          "hsn": "0401",
+          "unit": "NOS",
+          "taxCategory": "exempt",
+          "quantity": 2,
+          "unitPrice": 27.75,
+          "gross": 55.5,
+          "discount": 2.34,
+          "taxableValue": 53.16,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 53.16
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 0,
+          "taxableValue": 53.16,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 5,
+          "taxableValue": 320.98,
+          "cgst": 8.03,
+          "sgst": 8.03,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 18,
+          "taxableValue": 19.15,
+          "cgst": 1.72,
+          "sgst": 1.72,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 410.66,
+      "discount": 17.37,
+      "taxableValue": 393.29,
+      "cgst": 9.75,
+      "sgst": 9.75,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 19.5,
+      "roundOff": 0.21,
+      "total": 413,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2CS",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "prices include tax with discount",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": true,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "c",
+          "Name": "Bottled Water",
+          "HSN": "2201",
+          "Quantity": 1,
+          "UnitPrice": 20,
+          "TaxRate": 18,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "d",
+          "Name": "Fresh Milk",
+          "HSN": "0401",
+          "Quantity": 2,
+          "UnitPrice": 27.75,
+          "TaxRate": 0,
+          "TaxCategory": "exempt"
+        }
+      ],
+      "Discount": 10,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 6.54,
+          "taxableValue": 249.48,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 6.24,
+          "sgstRate": 2.5,
+          "sgst": 6.24,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 261.96
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 1.62,
+          "taxableValue": 61.94,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 1.55,
+          "sgstRate": 2.5,
+          "sgst": 1.55,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 65.04
+        },
+        {
+          "itemId": "c",
+          "name": "Bottled Water",
+          "hsn": "2201",
+          "unit": "NOS",
+          "taxCategory": "taxable",
+          "quantity": 1,
+          "unitPrice": 20,
+          "gross": 20,
+          "discount": 0.49,
+          "taxableValue": 16.53,
+          "taxRate": 18,
+          "cgstRate": 9,
+          "cgst": 1.49,
+          "sgstRate": 9,
+          "sgst": 1.49,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 19.51
+        },
+        {
+          "itemId": "d",
+          "name": "Fresh Milk",
+          "hsn": "0401",
+          "unit": "NOS",
+          "taxCategory": "exempt",
+          "quantity": 2,
+          "unitPrice": 27.75,
+          "gross": 55.5,
+          "discount": 1.35,
+          "taxableValue": 54.15,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 54.15
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 0,
+          "taxableValue": 54.15,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 5,
+          "taxableValue": 311.42,
+          "cgst": 7.79,
+          "sgst": 7.79,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 18,
+          "taxableValue": 16.53,
+          "cgst": 1.49,
+          "sgst": 1.49,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 410.66,
+      "discount": 10,
+      "taxableValue": 382.1,
+      "cgst": 9.28,
+      "sgst": 9.28,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 18.56,
+      "roundOff": 0.34,
+      "total": 401,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2CS",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "union territory",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "04",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "c",
+          "Name": "Bottled Water",
+          "HSN": "2201",
+          "Quantity": 1,
+          "UnitPrice": 20,
+          "TaxRate": 18,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 5.55,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 4.2,
+          "taxableValue": 264.3,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 6.61,
+          "sgstRate": 2.5,
+          "sgst": 6.61,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 277.52
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 1.04,
+          "taxableValue": 65.62,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 1.64,
+          "sgstRate": 2.5,
+          "sgst": 1.64,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 68.9
+        },
+        {
+          "itemId": "c",
+          "name": "Bottled Water",
+          "hsn": "2201",
+          "unit": "NOS",
+          "taxCategory": "taxable",
+          "quantity": 1,
+          "unitPrice": 20,
+          "gross": 20,
+          "discount": 0.31,
+          "taxableValue": 19.69,
+          "taxRate": 18,
+          "cgstRate": 9,
+          "cgst": 1.77,
+          "sgstRate": 9,
+          "sgst": 1.77,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 23.23
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 5,
+          "taxableValue": 329.92,
+          "cgst": 8.25,
+          "sgst": 8.25,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 18,
+          "taxableValue": 19.69,
+          "cgst": 1.77,
+          "sgst": 1.77,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 355.16,
+      "discount": 5.55,
+      "taxableValue": 349.61,
+      "cgst": 10.02,
+      "sgst": 10.02,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 20.04,
+      "roundOff": 0.35,
+      "total": 370,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": true,
+      "placeOfSupply": "04",
+      "supplyType": "B2CS",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "b2b intra-state buyer",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "29AAACT2727Q1ZS",
+        "Name": "Acme",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 0,
+          "taxableValue": 268.5,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 6.71,
+          "sgstRate": 2.5,
+          "sgst": 6.71,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 281.92
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 0,
+          "taxableValue": 66.66,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 1.67,
+          "sgstRate": 2.5,
+          "sgst": 1.67,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 70
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 5,
+          "taxableValue": 335.16,
+          "cgst": 8.38,
+          "sgst": 8.38,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 335.16,
+      "discount": 0,
+      "taxableValue": 335.16,
+      "cgst": 8.38,
+      "sgst": 8.38,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 16.76,
+      "roundOff": 0.08,
+      "total": 352,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2B",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "no store state, buyer from another state",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "27AAACT2727Q1ZW",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 0,
+          "taxableValue": 268.5,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 6.71,
+          "sgstRate": 2.5,
+          "sgst": 6.71,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 281.92
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 0,
+          "taxableValue": 66.66,
+          "taxRate": 5,
+          "cgstRate": 2.5,
+          "cgst": 1.67,
+          "sgstRate": 2.5,
+          "sgst": 1.67,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 70
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 5,
+          "taxableValue": 335.16,
+          "cgst": 8.38,
+          "sgst": 8.38,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 335.16,
+      "discount": 0,
+      "taxableValue": 335.16,
+      "cgst": 8.38,
+      "sgst": 8.38,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 16.76,
+      "roundOff": 0.08,
+      "total": 352,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "27",
+      "supplyType": "B2B",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "swiggy order (no tax charged, ECO)",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": "swiggy"
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 0,
+          "taxableValue": 268.5,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 268.5
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 0,
+          "taxableValue": 66.66,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 66.66
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 0,
+          "taxableValue": 335.16,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 335.16,
+      "discount": 0,
+      "taxableValue": 335.16,
+      "cgst": 0,
+      "sgst": 0,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 0,
+      "roundOff": -0.16,
+      "total": 335,
+      "chargesTax": false,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "ECO",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "composition scheme",
+    "input": {
+      "Store": {
+        "RegistrationType": "composition",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 0,
+          "taxableValue": 268.5,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 268.5
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 0,
+          "taxableValue": 66.66,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 66.66
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 0,
+          "taxableValue": 335.16,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 335.16,
+      "discount": 0,
+      "taxableValue": 335.16,
+      "cgst": 0,
+      "sgst": 0,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 0,
+      "roundOff": -0.16,
+      "total": 335,
+      "chargesTax": false,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2CS",
+      "documentType": "bill_of_supply"
+    }
+  },
+  {
+    "name": "tax disabled",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": false,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "b",
+          "Name": "Filter Coffee",
+          "HSN": "996331",
+          "Quantity": 2,
+          "UnitPrice": 33.33,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "c",
+          "Name": "Bottled Water",
+          "HSN": "2201",
+          "Quantity": 1,
+          "UnitPrice": 20,
+          "TaxRate": 18,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "d",
+          "Name": "Fresh Milk",
+          "HSN": "0401",
+          "Quantity": 2,
+          "UnitPrice": 27.75,
+          "TaxRate": 0,
+          "TaxCategory": "exempt"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "a",
+          "name": "Masala Dosa",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 89.5,
+          "gross": 268.5,
+          "discount": 0,
+          "taxableValue": 268.5,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 268.5
+        },
+        {
+          "itemId": "b",
+          "name": "Filter Coffee",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 2,
+          "unitPrice": 33.33,
+          "gross": 66.66,
+          "discount": 0,
+          "taxableValue": 66.66,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 66.66
+        },
+        {
+          "itemId": "c",
+          "name": "Bottled Water",
+          "hsn": "2201",
+          "unit": "NOS",
+          "taxCategory": "taxable",
+          "quantity": 1,
+          "unitPrice": 20,
+          "gross": 20,
+          "discount": 0,
+          "taxableValue": 20,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 20
+        },
+        {
+          "itemId": "d",
+          "name": "Fresh Milk",
+          "hsn": "0401",
+          "unit": "NOS",
+          "taxCategory": "exempt",
+          "quantity": 2,
+          "unitPrice": 27.75,
+          "gross": 55.5,
+          "discount": 0,
+          "taxableValue": 55.5,
+          "taxRate": 0,
+          "cgstRate": 0,
+          "cgst": 0,
+          "sgstRate": 0,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 55.5
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 0,
+          "taxableValue": 410.66,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 410.66,
+      "discount": 0,
+      "taxableValue": 410.66,
+      "cgst": 0,
+      "sgst": 0,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 0,
+      "roundOff": 0.34,
+      "total": 411,
+      "chargesTax": false,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2CS",
+      "documentType": "bill"
+    }
+  },
+  {
+    "name": "rounding heavy",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "x",
+          "Name": "Item",
+          "HSN": "996331",
+          "Quantity": 7,
+          "UnitPrice": 14.29,
+          "TaxRate": 18,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "y",
+          "Name": "Item 2",
+          "HSN": "996331",
+          "Quantity": 1,
+          "UnitPrice": 0.01,
+          "TaxRate": 28,
+          "TaxCategory": "taxable"
+        },
+        {
+          "ItemID": "z",
+          "Name": "Item 3",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 33.333,
+          "TaxRate": 12,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 3.33,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "result": {
+      "lines": [
+        {
+          "itemId": "x",
+          "name": "Item",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 7,
+          "unitPrice": 14.29,
+          "gross": 100.03,
+          "discount": 1.67,
+          "taxableValue": 98.36,
+          "taxRate": 18,
+          "cgstRate": 9,
+          "cgst": 8.85,
+          "sgstRate": 9,
+          "sgst": 8.85,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 116.06
+        },
+        {
+          "itemId": "y",
+          "name": "Item 2",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 1,
+          "unitPrice": 0.01,
+          "gross": 0.01,
+          "discount": 0,
+          "taxableValue": 0.01,
+          "taxRate": 28,
+          "cgstRate": 14,
+          "cgst": 0,
+          "sgstRate": 14,
+          "sgst": 0,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 0.01
+        },
+        {
+          "itemId": "z",
+          "name": "Item 3",
+          "hsn": "996331",
+          "unit": "NA",
+          "taxCategory": "taxable",
+          "quantity": 3,
+          "unitPrice": 33.333,
+          "gross": 100,
+          "discount": 1.66,
+          "taxableValue": 98.34,
+          "taxRate": 12,
+          "cgstRate": 6,
+          "cgst": 5.9,
+          "sgstRate": 6,
+          "sgst": 5.9,
+          "igstRate": 0,
+          "igst": 0,
+          "cess": 0,
+          "total": 110.14
+        }
+      ],
+      "taxSummary": [
+        {
+          "rate": 12,
+          "taxableValue": 98.34,
+          "cgst": 5.9,
+          "sgst": 5.9,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 18,
+          "taxableValue": 98.36,
+          "cgst": 8.85,
+          "sgst": 8.85,
+          "igst": 0,
+          "cess": 0
+        },
+        {
+          "rate": 28,
+          "taxableValue": 0.01,
+          "cgst": 0,
+          "sgst": 0,
+          "igst": 0,
+          "cess": 0
+        }
+      ],
+      "gross": 200.04,
+      "discount": 3.33,
+      "taxableValue": 196.71,
+      "cgst": 14.75,
+      "sgst": 14.75,
+      "igst": 0,
+      "cess": 0,
+      "totalTax": 29.5,
+      "roundOff": -0.21,
+      "total": 226,
+      "chargesTax": true,
+      "interState": false,
+      "utgst": false,
+      "placeOfSupply": "29",
+      "supplyType": "B2CS",
+      "documentType": "tax_invoice"
+    }
+  },
+  {
+    "name": "error: discount exceeds gross",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 1000,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "error": "discount 1000.00 exceeds bill gross 268.50"
+  },
+  {
+    "name": "error: no lines",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": null,
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "error": "no bill lines"
+  },
+  {
+    "name": "error: bad buyer gstin",
+    "input": {
+      "Store": {
+        "RegistrationType": "regular",
+        "TaxEnabled": true,
+        "PricesIncludeTax": false,
+        "StateCode": "29",
+        "GSTIN": "29ABCDE1234F1Z5"
+      },
+      "Lines": [
+        {
+          "ItemID": "a",
+          "Name": "Masala Dosa",
+          "HSN": "996331",
+          "Quantity": 3,
+          "UnitPrice": 89.5,
+          "TaxRate": 5,
+          "TaxCategory": "taxable"
+        }
+      ],
+      "Discount": 0,
+      "Buyer": {
+        "GSTIN": "29AAACT2727Q1ZX",
+        "Name": "",
+        "Address": "",
+        "StateCode": ""
+      },
+      "OrderSource": ""
+    },
+    "error": "invalid buyer GSTIN: invalid GSTIN checksum digit"
+  }
+]

@@ -37,3 +37,112 @@ commands.allow = ["check_for_updates"]
 identifier = "allow-download-and-install-update"
 description = "Allow downloading and installing Mario Juicy desktop updates"
 commands.allow = ["download_and_install_update"]
+
+[[permission]]
+identifier = "allow-local-db-info"
+description = "Allow reading local SQLite database status"
+commands.allow = ["local_db_info", "local_db_status"]
+
+[[permission]]
+identifier = "allow-local-catalog"
+description = "Allow reading and writing categories and items in the local database"
+commands.allow = [
+  "catalog_list_categories",
+  "catalog_list_items",
+  "catalog_create_category",
+  "catalog_update_category",
+  "catalog_delete_category",
+  "catalog_reorder_categories",
+  "catalog_create_item",
+  "catalog_update_item",
+  "catalog_delete_item",
+]
+
+[[permission]]
+identifier = "allow-sync"
+description = "Allow configuring and triggering background cloud sync"
+commands.allow = ["sync_set_context", "sync_now", "sync_get_status"]
+
+[[permission]]
+identifier = "allow-native-auth"
+description = "Allow cloud sign-in with a device key managed by the native layer"
+commands.allow = ["auth_login", "auth_restore", "auth_refresh_session", "auth_logout"]
+
+[[permission]]
+identifier = "allow-local-expenses"
+description = "Allow reading and writing expenses and expense categories in the local database"
+commands.allow = [
+  "expense_list_categories",
+  "expense_create_category",
+  "expense_update_category",
+  "expense_delete_category",
+  "expense_list",
+  "expense_create",
+  "expense_update",
+  "expense_delete",
+]
+
+[[permission]]
+identifier = "allow-local-inventory"
+description = "Allow reading and writing raw materials, purchases, stock transactions and recipes in the local database"
+commands.allow = [
+  "inventory_list_materials",
+  "inventory_create_material",
+  "inventory_update_material",
+  "inventory_delete_material",
+  "inventory_list_purchases",
+  "inventory_create_purchase",
+  "inventory_update_purchase",
+  "inventory_delete_purchase",
+  "inventory_list_transactions",
+  "inventory_create_transaction",
+  "inventory_delete_transaction",
+  "inventory_get_recipe",
+  "inventory_set_recipe",
+  "inventory_recipe_costs",
+]
+
+[[permission]]
+identifier = "allow-local-pos"
+description = "Allow native order taking and billing in the local database"
+commands.allow = [
+  "pos_list_orders",
+  "pos_get_order",
+  "pos_create_order",
+  "pos_update_order",
+  "pos_complete_order",
+  "pos_cancel_order",
+  "pos_merge_orders",
+  "pos_save_ebill",
+  "pos_create_parcel",
+  "pos_save_print",
+  "pos_create_bill",
+  "pos_list_bills",
+  "pos_get_bill",
+  "pos_preview_bill",
+  "pos_next_invoice_no",
+  "pos_list_tables",
+  "pos_list_table_sections",
+]
+
+[[permission]]
+identifier = "allow-local-tables"
+description = "Allow native table and section management in the local database"
+commands.allow = [
+  "tables_create",
+  "tables_update",
+  "tables_delete",
+  "sections_create",
+  "sections_rename",
+  "sections_set_default",
+  "sections_delete",
+]
+
+[[permission]]
+identifier = "allow-local-business"
+description = "Allow native business details and settings in the local database"
+commands.allow = [
+  "store_list",
+  "store_get",
+  "store_update",
+]

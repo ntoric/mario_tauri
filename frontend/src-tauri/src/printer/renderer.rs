@@ -153,9 +153,19 @@ fn render_invoice(invoice: &Invoice, width: &str) -> Vec<u8> {
 
     // TABLE HEADER
     let header = if width == "2inch" {
-        format!("{}{}{}", pad_right("Item", 16), pad_left("Qty", 6), pad_left("Amt", 10))
+        format!(
+            "{}{}{}",
+            pad_right("Item", 16),
+            pad_left("Qty", 6),
+            pad_left("Amt", 10)
+        )
     } else {
-        format!("{}{}{}", pad_right("Item", 24), pad_left("Qty", 12), pad_left("Amt", 12))
+        format!(
+            "{}{}{}",
+            pad_right("Item", 24),
+            pad_left("Qty", 12),
+            pad_left("Amt", 12)
+        )
     };
     data.extend_from_slice(&bold_on);
     data.extend_from_slice(format!("{}\n", header).as_bytes());
@@ -175,15 +185,19 @@ fn render_invoice(invoice: &Invoice, width: &str) -> Vec<u8> {
 
         // Qty and Amt row
         let qty_amt_row = if width == "2inch" {
-            format!("{}{}{}", 
-                " ".repeat(16), 
-                pad_left(&format!("{}", item.qty as i32), 6), 
-                pad_left(&format_amount(item.amount), 10))
+            format!(
+                "{}{}{}",
+                " ".repeat(16),
+                pad_left(&format!("{}", item.qty as i32), 6),
+                pad_left(&format_amount(item.amount), 10)
+            )
         } else {
-            format!("{}{}{}", 
-                " ".repeat(24), 
-                pad_left(&format!("{}", item.qty as i32), 12), 
-                pad_left(&format_amount(item.amount), 12))
+            format!(
+                "{}{}{}",
+                " ".repeat(24),
+                pad_left(&format!("{}", item.qty as i32), 12),
+                pad_left(&format_amount(item.amount), 12)
+            )
         };
         data.extend_from_slice(format!("{}\n", qty_amt_row).as_bytes());
         let hsn = item.hsn.clone().unwrap_or_default();
@@ -211,19 +225,34 @@ fn render_invoice(invoice: &Invoice, width: &str) -> Vec<u8> {
     // SUMMARY
     let summary_label_width = line_width - 15;
     data.extend_from_slice(&bold_on);
-    data.extend_from_slice(format!("{}{}\n", 
-        pad_right("Sub Total", summary_label_width), 
-        pad_left(&format_amount(invoice.summary.sub_total), 15)).as_bytes());
+    data.extend_from_slice(
+        format!(
+            "{}{}\n",
+            pad_right("Sub Total", summary_label_width),
+            pad_left(&format_amount(invoice.summary.sub_total), 15)
+        )
+        .as_bytes(),
+    );
     data.extend_from_slice(&bold_off);
     if invoice.summary.discount > 0.0 {
-        data.extend_from_slice(format!("{}{}\n", 
-            pad_right("(-) Discount", summary_label_width), 
-            pad_left(&format_amount(invoice.summary.discount), 15)).as_bytes());
+        data.extend_from_slice(
+            format!(
+                "{}{}\n",
+                pad_right("(-) Discount", summary_label_width),
+                pad_left(&format_amount(invoice.summary.discount), 15)
+            )
+            .as_bytes(),
+        );
     }
     if !invoice.tax_summary.is_empty() {
-        data.extend_from_slice(format!("{}{}\n",
-            pad_right("Taxable Value", summary_label_width),
-            pad_left(&format_amount(invoice.summary.taxable), 15)).as_bytes());
+        data.extend_from_slice(
+            format!(
+                "{}{}\n",
+                pad_right("Taxable Value", summary_label_width),
+                pad_left(&format_amount(invoice.summary.taxable), 15)
+            )
+            .as_bytes(),
+        );
         let sgst_label = invoice
             .tax_label_state
             .clone()
@@ -231,53 +260,104 @@ fn render_invoice(invoice: &Invoice, width: &str) -> Vec<u8> {
         for row in &invoice.tax_summary {
             let half = trim_zero(row.rate / 2.0);
             if row.cgst > 0.0 || row.sgst > 0.0 {
-                data.extend_from_slice(format!("{}{}\n",
-                    pad_right(&format!("CGST @{}%", half), summary_label_width),
-                    pad_left(&format_amount(row.cgst), 15)).as_bytes());
-                data.extend_from_slice(format!("{}{}\n",
-                    pad_right(&format!("{} @{}%", sgst_label, half), summary_label_width),
-                    pad_left(&format_amount(row.sgst), 15)).as_bytes());
+                data.extend_from_slice(
+                    format!(
+                        "{}{}\n",
+                        pad_right(&format!("CGST @{}%", half), summary_label_width),
+                        pad_left(&format_amount(row.cgst), 15)
+                    )
+                    .as_bytes(),
+                );
+                data.extend_from_slice(
+                    format!(
+                        "{}{}\n",
+                        pad_right(&format!("{} @{}%", sgst_label, half), summary_label_width),
+                        pad_left(&format_amount(row.sgst), 15)
+                    )
+                    .as_bytes(),
+                );
             }
             if row.igst > 0.0 {
-                data.extend_from_slice(format!("{}{}\n",
-                    pad_right(&format!("IGST @{}%", trim_zero(row.rate)), summary_label_width),
-                    pad_left(&format_amount(row.igst), 15)).as_bytes());
+                data.extend_from_slice(
+                    format!(
+                        "{}{}\n",
+                        pad_right(
+                            &format!("IGST @{}%", trim_zero(row.rate)),
+                            summary_label_width
+                        ),
+                        pad_left(&format_amount(row.igst), 15)
+                    )
+                    .as_bytes(),
+                );
             }
         }
         if invoice.summary.cess > 0.0 {
-            data.extend_from_slice(format!("{}{}\n",
-                pad_right("Cess", summary_label_width),
-                pad_left(&format_amount(invoice.summary.cess), 15)).as_bytes());
+            data.extend_from_slice(
+                format!(
+                    "{}{}\n",
+                    pad_right("Cess", summary_label_width),
+                    pad_left(&format_amount(invoice.summary.cess), 15)
+                )
+                .as_bytes(),
+            );
         }
     } else {
         if invoice.summary.cgst > 0.0 {
-            data.extend_from_slice(format!("{}{}\n",
-                pad_right("CGST", summary_label_width),
-                pad_left(&format_amount(invoice.summary.cgst), 15)).as_bytes());
+            data.extend_from_slice(
+                format!(
+                    "{}{}\n",
+                    pad_right("CGST", summary_label_width),
+                    pad_left(&format_amount(invoice.summary.cgst), 15)
+                )
+                .as_bytes(),
+            );
         }
         if invoice.summary.sgst > 0.0 {
-            data.extend_from_slice(format!("{}{}\n",
-                pad_right(&invoice
-                    .tax_label_state
-                    .clone()
-                    .unwrap_or_else(|| "SGST".to_string()), summary_label_width),
-                pad_left(&format_amount(invoice.summary.sgst), 15)).as_bytes());
+            data.extend_from_slice(
+                format!(
+                    "{}{}\n",
+                    pad_right(
+                        &invoice
+                            .tax_label_state
+                            .clone()
+                            .unwrap_or_else(|| "SGST".to_string()),
+                        summary_label_width
+                    ),
+                    pad_left(&format_amount(invoice.summary.sgst), 15)
+                )
+                .as_bytes(),
+            );
         }
         if invoice.summary.igst > 0.0 {
-            data.extend_from_slice(format!("{}{}\n",
-                pad_right("IGST", summary_label_width),
-                pad_left(&format_amount(invoice.summary.igst), 15)).as_bytes());
+            data.extend_from_slice(
+                format!(
+                    "{}{}\n",
+                    pad_right("IGST", summary_label_width),
+                    pad_left(&format_amount(invoice.summary.igst), 15)
+                )
+                .as_bytes(),
+            );
         }
         if invoice.summary.cess > 0.0 {
-            data.extend_from_slice(format!("{}{}\n",
-                pad_right("Cess", summary_label_width),
-                pad_left(&format_amount(invoice.summary.cess), 15)).as_bytes());
+            data.extend_from_slice(
+                format!(
+                    "{}{}\n",
+                    pad_right("Cess", summary_label_width),
+                    pad_left(&format_amount(invoice.summary.cess), 15)
+                )
+                .as_bytes(),
+            );
         }
     }
     if invoice.round_off != 0.0 {
-        data.extend_from_slice(format!("{}{}\n",
-            pad_right("Round Off", summary_label_width),
-            pad_left(&format_amount(invoice.round_off), 15)).as_bytes());
+        data.extend_from_slice(
+            format!(
+                "{}{}\n",
+                pad_right("Round Off", summary_label_width),
+                pad_left(&format_amount(invoice.round_off), 15)
+            )
+            .as_bytes(),
+        );
     }
     data.extend_from_slice(format!("{}\n", "-".repeat(line_width)).as_bytes());
 
@@ -287,9 +367,11 @@ fn render_invoice(invoice: &Invoice, width: &str) -> Vec<u8> {
 
     let total_val = format!("Rs {}", format_amount(invoice.summary.grand_total));
     let double_width_limit = line_width / 2;
-    let total_row = format!("{}{}", 
-        pad_right("TOTAL", double_width_limit.saturating_sub(total_val.len())), 
-        total_val);
+    let total_row = format!(
+        "{}{}",
+        pad_right("TOTAL", double_width_limit.saturating_sub(total_val.len())),
+        total_val
+    );
 
     data.extend_from_slice(format!("{}\n", total_row).as_bytes());
     data.extend_from_slice(&normal_size);
@@ -298,14 +380,24 @@ fn render_invoice(invoice: &Invoice, width: &str) -> Vec<u8> {
 
     // PAYMENT DETAILS
     if invoice.payment.upi > 0.0 {
-        data.extend_from_slice(format!("{}{}\n", 
-            pad_right("UPI :", summary_label_width), 
-            pad_left(&format!("Rs {}", format_amount(invoice.payment.upi)), 15)).as_bytes());
+        data.extend_from_slice(
+            format!(
+                "{}{}\n",
+                pad_right("UPI :", summary_label_width),
+                pad_left(&format!("Rs {}", format_amount(invoice.payment.upi)), 15)
+            )
+            .as_bytes(),
+        );
     }
     if invoice.payment.cash > 0.0 {
-        data.extend_from_slice(format!("{}{}\n", 
-            pad_right("Cash tendered:", summary_label_width), 
-            pad_left(&format!("Rs {}", format_amount(invoice.payment.cash)), 15)).as_bytes());
+        data.extend_from_slice(
+            format!(
+                "{}{}\n",
+                pad_right("Cash tendered:", summary_label_width),
+                pad_left(&format!("Rs {}", format_amount(invoice.payment.cash)), 15)
+            )
+            .as_bytes(),
+        );
     }
 
     // QR CODE
@@ -473,7 +565,10 @@ mod tests {
                 phone_secondary: None,
                 address: None,
             },
-            customer: Customer { name: "Walk-in".into(), mobile: None },
+            customer: Customer {
+                name: "Walk-in".into(),
+                mobile: None,
+            },
             invoice_no: "INV/2627/00001".into(),
             bill_no: "INV/2627/00001".into(),
             date: "31-10-2026 12:00 PM".into(),
@@ -489,20 +584,39 @@ mod tests {
                 amount: 200.0,
             }],
             summary: Summary {
-                sub_total: 200.0, discount: 0.0, taxable: 200.0,
-                cgst: 5.0, sgst: 5.0, igst: 0.0, cess: 0.0, grand_total: 210.0,
+                sub_total: 200.0,
+                discount: 0.0,
+                taxable: 200.0,
+                cgst: 5.0,
+                sgst: 5.0,
+                igst: 0.0,
+                cess: 0.0,
+                grand_total: 210.0,
             },
-            payment: Payment { cash: 210.0, card: 0.0, balance: 0.0, upi: 0.0 },
+            payment: Payment {
+                cash: 210.0,
+                card: 0.0,
+                balance: 0.0,
+                upi: 0.0,
+            },
             qr: None,
             footer: Some(vec!["Thank You".into()]),
             document_title: Some("TAX INVOICE".into()),
             declaration: None,
             place_of_supply: Some("27-Maharashtra".into()),
             buyer: Some(Buyer {
-                name: "Big Corp".into(), gstin: "29PQRSX5678K2ZT".into(),
-                address: "".into(), state: "29".into(),
+                name: "Big Corp".into(),
+                gstin: "29PQRSX5678K2ZT".into(),
+                address: "".into(),
+                state: "29".into(),
             }),
-            tax_summary: vec![TaxSummaryRow { rate: 5.0, taxable: 200.0, cgst: 5.0, sgst: 5.0, igst: 0.0 }],
+            tax_summary: vec![TaxSummaryRow {
+                rate: 5.0,
+                taxable: 200.0,
+                cgst: 5.0,
+                sgst: 5.0,
+                igst: 0.0,
+            }],
             tax_label_state: Some("SGST".into()),
             round_off: -0.4,
             footer_notes: vec![],
@@ -554,7 +668,13 @@ mod tests {
     fn check_width(data: &[u8], width: &str) {
         let max = get_line_width(width);
         for l in text_lines(data) {
-            assert!(l.len() <= max, "line too wide ({}>{}): {:?}", l.len(), max, l);
+            assert!(
+                l.len() <= max,
+                "line too wide ({}>{}): {:?}",
+                l.len(),
+                max,
+                l
+            );
         }
     }
 
@@ -586,7 +706,11 @@ mod tests {
         for w in ["2inch", "3inch"] {
             let data = render_invoice(&inv, w);
             let text = text_lines(&data).join("\n");
-            assert!(text.contains("Retail Invoice"), "legacy title missing for {}", w);
+            assert!(
+                text.contains("Retail Invoice"),
+                "legacy title missing for {}",
+                w
+            );
             assert!(text.contains("CGST"), "legacy cgst missing for {}", w);
             check_width(&data, w);
         }

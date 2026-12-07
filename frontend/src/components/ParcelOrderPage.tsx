@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createParcelOrder } from '../services/nativeSync';
 import { ArrowLeft, Plus, Minus, Trash2, Search, Printer, X, FileText, Star, ShoppingCart, ChevronUp } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useDataStore, useAuthStore } from '../stores';
@@ -182,7 +183,7 @@ const ParcelOrderPage: React.FC = () => {
     setIsSubmitting(true);
 
     try {
-      await api.createParcelOrder(buildPayload());
+      await createParcelOrder(useAuthStore.getState().currentStoreId || '', useAuthStore.getState().user?.id || '', buildPayload());
       notify.success('Parcel order placed');
       await fetchOrders({ status: 'active' });
       navigate('/');
@@ -226,7 +227,7 @@ const ParcelOrderPage: React.FC = () => {
       const totalAmount = calculateTotal();
       const taxAmount = calculateTax();
 
-      const createdOrder = await api.createParcelOrder(buildPayload());
+      const createdOrder = await createParcelOrder(useAuthStore.getState().currentStoreId || '', useAuthStore.getState().user?.id || '', buildPayload());
 
       // Print KOT if enabled for the store
       if (!skipKot && currentStore?.kotPrintEnabled && createdOrder?.id) {

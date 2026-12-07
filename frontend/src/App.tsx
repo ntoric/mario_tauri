@@ -13,6 +13,7 @@ import { api } from './services/api';
 import { isQuietHours } from './utils/quietHours';
 import { updaterService } from './services/updater';
 import { remoteBillPrinter } from './services/remoteBillPrinter';
+import OnlineOnly from './components/OnlineOnly';
 
 // Code-split secondary routes so the initial bundle (and app startup) stays
 // small on low-end hardware. Only the POS core is loaded eagerly.
@@ -169,22 +170,24 @@ const AppRoutes: React.FC = () => {
         <Route path="menu-upload" element={<MenuUpload />} />
         <Route path="system-reset" element={<SystemReset />} />
         <Route path="update-management" element={<UpdateManagement />} />
-        <Route path="reports" element={<ReportsIndex />} />
-        <Route path="reports/sales-analytics" element={<Reports />} />
-        <Route path="reports/top-items" element={<TopSellingItemsReport />} />
-        <Route path="reports/top-categories" element={<TopSellingCategoriesReport />} />
-        <Route path="reports/revenue" element={<RevenueReport />} />
-        <Route path="reports/item-profit" element={<ItemProfitReport />} />
-        <Route path="reports/gst" element={<GstReports />} />
-        <Route path="reports/raw-material-consumption" element={<RawMaterialConsumptionReportPage />} />
+        <Route path="reports" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><ReportsIndex /></OnlineOnly>} />
+        <Route path="reports/sales-analytics" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><Reports /></OnlineOnly>} />
+        <Route path="reports/top-items" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><TopSellingItemsReport /></OnlineOnly>} />
+        <Route path="reports/top-categories" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><TopSellingCategoriesReport /></OnlineOnly>} />
+        <Route path="reports/revenue" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><RevenueReport /></OnlineOnly>} />
+        <Route path="reports/item-profit" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><ItemProfitReport /></OnlineOnly>} />
+        <Route path="reports/gst" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><GstReports /></OnlineOnly>} />
+        <Route path="reports/raw-material-consumption" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><RawMaterialConsumptionReportPage /></OnlineOnly>} />
         <Route path="expenses" element={<Expenses />} />
-        <Route path="expense-reports" element={<ExpenseReports />} />
+        <Route path="expense-reports" element={<OnlineOnly title="Reports" text={REPORTS_OFFLINE}><ExpenseReports /></OnlineOnly>} />
         <Route path="inventory" element={<Inventory />} />
       </Route>
     </Routes>
     </Suspense>
   );
 };
+
+const REPORTS_OFFLINE = 'Reports are prepared by the cloud, so they need an internet connection. Connect to the internet to view them. Billing and everything else keep working offline.';
 
 const App: React.FC = () => {
   return (

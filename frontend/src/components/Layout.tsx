@@ -8,6 +8,7 @@ import ChangePasswordModal from './ChangePasswordModal';
 import ItemModal from './ItemModal';
 import CategoryModal from './CategoryModal';
 import UpdateBanner from './UpdateBanner';
+import SyncStatusIndicator from './SyncStatusIndicator';
 import { PageHeaderProvider, usePageHeader } from '../contexts/PageHeaderContext';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 import { Ic, Logo, IconBtn, Dropdown, MenuItem, MenuSep, Avatar, Seg } from './gr';
@@ -223,6 +224,7 @@ const LayoutContent: React.FC = () => {
             {headerContent.subtitle && <p className="gr-caption">{headerContent.subtitle}</p>}
           </div>
           <div className="gr-spacer" />
+          <SyncStatusIndicator />
           {showStoreSelector ? <StoreSelector /> : <NavbarClock />}
           <Seg
             plain={false}

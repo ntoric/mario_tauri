@@ -6,21 +6,39 @@ import { useReportPageHeader } from '../hooks/useReportPageHeader';
 import { formatCurrency } from '../utils/currency';
 import { AreaChart, DonutChart, ChartLegend, CHART_COLORS } from './ui/Charts';
 import { Empty } from './gr';
+import { api } from '../services/api';
+import type { Bill, Order } from '../types';
 
 type DateRange = 'today' | 'week' | 'month' | 'all' | 'custom';
 
 const Reports: React.FC = () => {
-  const { orders, bills, items, fetchOrders, fetchBills } = useDataStore();
+  const { items } = useDataStore();
   const { currentStoreId } = useAuthStore();
+  // Reports come from the cloud (full history), not the desktop's local
+  // copy, which only keeps recent orders. Kept in page state so the POS
+  // screens' order/bill lists aren't replaced.
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [bills, setBills] = useState<Bill[]>([]);
   const navigate = useNavigate();
   const [dateRange, setDateRange] = useState<DateRange>('today');
   const [customDateFrom, setCustomDateFrom] = useState<string>('');
   const [customDateTo, setCustomDateTo] = useState<string>('');
 
   useEffect(() => {
-    fetchOrders({ limit: 1000 }); // Fetch more orders for reports/analytics (all statuses)
-    fetchBills(true, 1000);
-  }, [fetchOrders, fetchBills, currentStoreId]);
+    if (!currentStoreId) return;
+    let alive = true;
+    // Up to 1000 recent orders and bills (all statuses) for the analytics.
+    void Promise.all([api.getOrders(currentStoreId, undefined, 1000), api.getBills(currentStoreId, 1000)])
+      .then(([o, b]) => {
+        if (!alive) return;
+        setOrders(o || []);
+        setBills(b || []);
+      })
+      .catch((error) => console.error('Failed to load sales analytics:', error));
+    return () => {
+      alive = false;
+    };
+  }, [currentStoreId]);
 
   useReportPageHeader({
     title: 'Sales Analytics',

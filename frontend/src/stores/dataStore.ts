@@ -1,8 +1,38 @@
 import { create } from 'zustand';
 import { api } from '../services/api';
-import { useAuthStore } from './authStore';
+import { useAuthStore, registerLoadedStores } from './authStore';
 import { cache, cacheKeys } from '../utils/cache';
-import type { Category, Item, Table, TableSection, Order, Bill, Store, ExpenseCategory, Expense, RawMaterial, RawMaterialPurchase, RawMaterialTransaction } from '../types';
+import { hasNativeCatalog, nativeCatalog, nativeExpenses, nativeInventory, nativePos, nativeStore, nativeTables, saveItemRecipe, syncNow, getNextInvoiceNo as nextInvoiceNo } from '../services/nativeSync';
+import type { User, Category, Item, Table, TableSection, Order, Bill, Store, ExpenseCategory, Expense, RawMaterial, RawMaterialPurchase, RawMaterialTransaction } from '../types';
+
+// Last date range the expenses screen asked for, so a background refresh
+// (cloud changes pulled by the native sync) keeps the user's filter.
+let lastExpenseRange: { startDate?: string; endDate?: string } = {};
+// Same for the order and bill lists (Tables shows active orders, History all).
+let lastOrderOptions: { status?: string; limit?: number; sort?: string } | undefined;
+let lastBillLimit: number | undefined;
+// Same for the purchases list filter.
+let lastPurchaseParams: { materialId?: string; startDate?: string; endDate?: string } | undefined;
+
+/** Cloud's computeItemProfit, for recipe costs computed locally. */
+function withProfit(item: Item, totalCost: number): Item {
+  if (totalCost <= 0) return { ...item, totalCost: 0, profit: 0, profitPercent: 0 };
+  const profit = item.price - totalCost;
+  return { ...item, totalCost, profit, profitPercent: item.price > 0 ? (profit / item.price) * 100 : 0 };
+}
+
+/** Retention cutoff (YYYY-MM-DD) the cloud applies to non-superadmins;
+ *  mirrored locally since the desktop DB keeps the full history. Pure on its
+ *  inputs (reading useAuthStore here creates a type cycle with authStore). */
+function retentionMinDate(user: User | null, storeId: string | null, stores: Store[]): string | undefined {
+  if (!user || user.role === 'superadmin' || !storeId) return undefined;
+  const store = stores.find((s) => s.id === storeId) ?? user.stores?.find((s) => s.id === storeId);
+  const days = store?.dataRetentionDays ?? 0;
+  if (days <= 0) return undefined;
+  const d = new Date();
+  d.setDate(d.getDate() - days);
+  return d.toISOString().split('T')[0];
+}
 
 export interface RawMaterialTxnQuery {
   materialId?: string;
@@ -87,7 +117,10 @@ interface DataState {
   
   // Bills
   fetchBills: (bypassCache?: boolean, limit?: number) => Promise<void>;
-  createBill: (bill: Omit<Bill, 'id' | 'storeId' | 'items' | 'isPrinted' | 'generatedAt' | 'generatedBy'> & Partial<Pick<Bill, 'items' | 'isPrinted' | 'generatedAt' | 'generatedBy'>>) => Promise<Bill>;
+  /** Issue the GST bill for an order. Amounts are always computed from the
+   *  order (client totals are ignored), so only the order id and bill
+   *  options (payment, customer, discount, buyer) matter. */
+  createBill: (bill: Partial<Bill> & { orderId: string }) => Promise<Bill>;
   enqueueBill: (bill: Omit<Bill, 'id' | 'storeId' | 'items' | 'isPrinted' | 'generatedAt' | 'generatedBy'> & Partial<Pick<Bill, 'items' | 'isPrinted' | 'generatedAt' | 'generatedBy'>>) => Promise<void>;
   getNextInvoiceNo: () => Promise<string>;
   gstMeta: import('../types').GstMeta | null;
@@ -109,13 +142,15 @@ interface DataState {
 
   // Expenses
   fetchExpenses: (startDate?: string, endDate?: string) => Promise<void>;
+  /** Re-run fetchExpenses with the last requested date range. */
+  refreshExpenses: () => Promise<void>;
   createExpense: (expense: Omit<Expense, 'id' | 'storeId' | 'isActive' | 'createdAt' | 'updatedAt' | 'createdBy'>) => Promise<void>;
   updateExpense: (id: string, expense: Partial<Expense>) => Promise<void>;
   deleteExpense: (id: string) => Promise<void>;
 
   // Raw Materials (inventory)
   fetchRawMaterials: () => Promise<void>;
-  createRawMaterial: (material: Partial<RawMaterial> & { openingStock?: number }) => Promise<void>;
+  createRawMaterial: (material: Partial<RawMaterial> & { openingStock?: number }) => Promise<RawMaterial>;
   updateRawMaterial: (id: string, material: Partial<RawMaterial>) => Promise<void>;
   deleteRawMaterial: (id: string) => Promise<void>;
 
@@ -129,6 +164,11 @@ interface DataState {
   fetchRawMaterialTransactions: (params?: RawMaterialTxnQuery) => Promise<void>;
   createRawMaterialTransaction: (txn: Partial<RawMaterialTransaction>) => Promise<void>;
   deleteRawMaterialTransaction: (id: string) => Promise<void>;
+
+  /** Re-fetch orders, bills, tables and sections with the current filters. */
+  refreshOrdersAndBills: () => Promise<void>;
+  /** Re-fetch materials, purchases and transactions with the current filters. */
+  refreshInventory: () => Promise<void>;
 
   // Item Recipes — replaces an item's recipe and refreshes cost/profit data
   setItemRecipe: (itemId: string, lines: { materialId: string; quantity: number }[]) => Promise<void>;
@@ -219,7 +259,20 @@ export const useDataStore = create<DataState>((set, get) => ({
   fetchStores: async () => {
     try {
       const cacheKey = cacheKeys.stores();
-      
+      if (await hasNativeCatalog()) {
+        // Desktop: the local rows win (they include edits still being synced);
+        // the cloud list adds stores this device doesn't hold. Offline, local only.
+        const local: Store[] = await nativeStore.list().catch(() => []);
+        let cloud: Store[] | null = cache.get<Store[]>(cacheKey) ?? null;
+        if (!cloud) {
+          cloud = await api.getStores().catch(() => null);
+          if (cloud) cache.set(cacheKey, cloud);
+        }
+        const localById = new Map(local.map((s) => [s.id, s]));
+        set({ stores: cloud ? cloud.map((s) => ({ ...s, ...localById.get(s.id) })) : local });
+        return;
+      }
+
       // Try cache first
       const cached = cache.get<Store[]>(cacheKey);
       if (cached) {
@@ -243,7 +296,13 @@ export const useDataStore = create<DataState>((set, get) => ({
   },
 
   updateStore: async (id, store) => {
-    await api.updateStore(id, store);
+    // Desktop edits stores it holds locally (works offline, synced later);
+    // other stores (superadmin managing all stores) go to the cloud.
+    if ((await hasNativeCatalog()) && (await nativeStore.get(id).catch(() => null))) {
+      await nativeStore.update(id, useAuthStore.getState().user?.role ?? '', store);
+    } else {
+      await api.updateStore(id, store);
+    }
     cache.delete(cacheKeys.stores());
     await get().fetchStores();
   },
@@ -290,6 +349,12 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
+      // Desktop: the local DB is the source of truth (kept in sync natively).
+      if (await hasNativeCatalog()) {
+        set({ categories: await nativeCatalog.listCategories(currentStoreId) });
+        return;
+      }
+
       const cacheKey = cacheKeys.categories(currentStoreId);
       
       // Try cache first
@@ -312,7 +377,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.createCategory({ ...category, storeId: currentStoreId });
+    if (await hasNativeCatalog()) {
+      await nativeCatalog.createCategory(currentStoreId, category);
+    } else {
+      await api.createCategory({ ...category, storeId: currentStoreId });
+    }
     cache.delete(cacheKeys.categories(currentStoreId));
     await get().fetchCategories();
   },
@@ -322,7 +391,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.updateCategory(id, category);
+    if (await hasNativeCatalog()) {
+      await nativeCatalog.updateCategory(id, category);
+    } else {
+      await api.updateCategory(id, category);
+    }
     cache.delete(cacheKeys.categories(currentStoreId));
     await get().fetchCategories();
   },
@@ -332,7 +405,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.deleteCategory(id);
+    if (await hasNativeCatalog()) {
+      await nativeCatalog.deleteCategory(id);
+    } else {
+      await api.deleteCategory(id);
+    }
     cache.delete(cacheKeys.categories(currentStoreId));
     await get().fetchCategories();
   },
@@ -342,7 +419,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.reorderCategories(currentStoreId, categoryIds);
+    if (await hasNativeCatalog()) {
+      await nativeCatalog.reorderCategories(currentStoreId, categoryIds);
+    } else {
+      await api.reorderCategories(currentStoreId, categoryIds);
+    }
     cache.delete(cacheKeys.categories(currentStoreId));
     await get().fetchCategories();
   },
@@ -353,6 +434,33 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) return;
     const includeProfit = options?.includeProfit ?? false;
     try {
+      if (await hasNativeCatalog()) {
+        let items = await nativeCatalog.listItems(currentStoreId);
+        if (!includeProfit) {
+          set({ items });
+          return;
+        }
+        // Recipe-based cost is computed locally (recipes + material avg cost
+        // live in the local DB). Items without a recipe use legacy per-item
+        // expense entries, which are still cloud-only: overlay those online.
+        const recipeCost = await nativeInventory.recipeCosts(currentStoreId);
+        items = items.map((i) => (i.id in recipeCost ? withProfit(i, recipeCost[i.id]) : i));
+        set({ items });
+        api.getItems(currentStoreId, true).then((cloudItems: Item[]) => {
+          if (useAuthStore.getState().currentStoreId !== currentStoreId) return;
+          const byId = new Map(cloudItems.map(i => [i.id, i]));
+          set(state => ({
+            items: state.items.map(i => {
+              const c = byId.get(i.id);
+              return c && !(i.id in recipeCost)
+                ? { ...i, totalCost: c.totalCost, profit: c.profit, profitPercent: c.profitPercent }
+                : i;
+            }),
+          }));
+        }).catch(() => { /* offline — items without a recipe keep empty profit columns */ });
+        return;
+      }
+
       const cacheKey = cacheKeys.items(currentStoreId, includeProfit);
       
       // Try cache first
@@ -375,7 +483,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    const created = await api.createItem({ ...item, storeId: currentStoreId }) as Item;
+    const created = (await hasNativeCatalog())
+      ? await nativeCatalog.createItem(currentStoreId, item)
+      : await api.createItem({ ...item, storeId: currentStoreId }) as Item;
     cache.delete(cacheKeys.items(currentStoreId, false));
     cache.delete(cacheKeys.items(currentStoreId, true));
     if (!options?.skipRefresh) {
@@ -389,7 +499,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.updateItem(id, item);
+    if (await hasNativeCatalog()) {
+      await nativeCatalog.updateItem(id, item);
+    } else {
+      await api.updateItem(id, item);
+    }
     cache.delete(cacheKeys.items(currentStoreId, false));
     cache.delete(cacheKeys.items(currentStoreId, true));
     await get().fetchItems({ includeProfit: true });
@@ -400,7 +514,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.deleteItem(id);
+    if (await hasNativeCatalog()) {
+      await nativeCatalog.deleteItem(id);
+    } else {
+      await api.deleteItem(id);
+    }
     cache.delete(cacheKeys.items(currentStoreId, false));
     cache.delete(cacheKeys.items(currentStoreId, true));
     await get().fetchItems({ includeProfit: true });
@@ -411,7 +529,10 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
-      const tables = await api.getTables(currentStoreId);
+      // Desktop: tables are synced down and read locally (managed online).
+      const tables = (await hasNativeCatalog())
+        ? await nativePos.listTables(currentStoreId)
+        : await api.getTables(currentStoreId);
       set({ tables });
     } catch (error) {
       console.error('Failed to fetch tables:', error);
@@ -422,7 +543,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
-      const sections = await api.getTableSections(currentStoreId);
+      const sections = (await hasNativeCatalog())
+        ? await nativePos.listTableSections(currentStoreId)
+        : await api.getTableSections(currentStoreId);
       set({ tableSections: sections || [] });
     } catch (error) {
       console.error('Failed to fetch table sections:', error);
@@ -434,19 +557,23 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.createTable({ ...table, storeId: currentStoreId });
+    if (await hasNativeCatalog()) await nativeTables.create(currentStoreId, table);
+    else await api.createTable({ ...table, storeId: currentStoreId });
     await get().fetchTables();
   },
 
   updateTable: async (id, table) => {
-    const currentStoreId = useAuthStore.getState().currentStoreId;
-    await api.updateTable(id, table);
+    if (await hasNativeCatalog()) {
+      // Native update replaces the row (like PUT), so start from the current table.
+      const current = get().tables.find((t) => t.id === id);
+      await nativeTables.update(id, { ...current, ...table });
+    } else await api.updateTable(id, table);
     await get().fetchTables();
   },
 
   deleteTable: async (id) => {
-    const currentStoreId = useAuthStore.getState().currentStoreId;
-    await api.deleteTable(id);
+    if (await hasNativeCatalog()) await nativeTables.remove(id);
+    else await api.deleteTable(id);
     await get().fetchTables();
   },
 
@@ -455,7 +582,8 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.createTableSection(currentStoreId, name);
+    if (await hasNativeCatalog()) await nativeTables.createSection(currentStoreId, name);
+    else await api.createTableSection(currentStoreId, name);
     await get().fetchTableSections();
   },
 
@@ -464,7 +592,8 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.renameTableSection(currentStoreId, oldName, newName);
+    if (await hasNativeCatalog()) await nativeTables.renameSection(currentStoreId, oldName, newName);
+    else await api.renameTableSection(currentStoreId, oldName, newName);
     await Promise.all([get().fetchTableSections(), get().fetchTables()]);
   },
 
@@ -473,7 +602,8 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.deleteTableSection(currentStoreId, name);
+    if (await hasNativeCatalog()) await nativeTables.deleteSection(currentStoreId, name);
+    else await api.deleteTableSection(currentStoreId, name);
     await Promise.all([get().fetchTableSections(), get().fetchTables()]);
   },
 
@@ -482,7 +612,8 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.setDefaultTableSection(currentStoreId, name);
+    if (await hasNativeCatalog()) await nativeTables.setDefaultSection(currentStoreId, name);
+    else await api.setDefaultTableSection(currentStoreId, name);
     await get().fetchTableSections();
   },
 
@@ -491,7 +622,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
-      const orders = await api.getOrders(currentStoreId, options?.status, options?.limit, options?.sort);
+      lastOrderOptions = options;
+      const orders = (await hasNativeCatalog())
+        ? await nativePos.listOrders(currentStoreId, {
+            status: options?.status, limit: options?.limit, sort: options?.sort,
+            minDate: retentionMinDate(useAuthStore.getState().user, currentStoreId, get().stores),
+          })
+        : await api.getOrders(currentStoreId, options?.status, options?.limit, options?.sort);
       set({ orders });
     } catch (error) {
       console.error('Failed to fetch orders:', error);
@@ -513,11 +650,13 @@ export const useDataStore = create<DataState>((set, get) => ({
       console.error('[DataStore] Auth failed:', { currentStoreId, currentUser });
       throw new Error('User or store not authenticated');
     }
-    const newOrder = await api.createOrder({
-      ...order,
-      storeId: currentStoreId,
-      createdBy: currentUser.id,
-    });
+    const newOrder = (await hasNativeCatalog())
+      ? await nativePos.createOrder(currentStoreId, currentUser.id, order)
+      : await api.createOrder({
+          ...order,
+          storeId: currentStoreId,
+          createdBy: currentUser.id,
+        });
 
     if (!options?.skipRefresh) {
       // Optimistic update: add new order to the beginning of the array
@@ -532,11 +671,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    const savedOrder = await api.saveEBill({
-      ...order,
-      storeId: currentStoreId,
-      createdBy: currentUser.id,
-    });
+    const savedOrder = (await hasNativeCatalog())
+      ? await nativePos.saveEBill(currentStoreId, currentUser.id, order)
+      : await api.saveEBill({
+          ...order,
+          storeId: currentStoreId,
+          createdBy: currentUser.id,
+        });
 
     if (!options?.skipRefresh) {
       // Optimistic update: add new order to the beginning of the array
@@ -558,11 +699,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    const completedOrder = await api.savePrint(orderId, {
-      ...bill,
-      storeId: currentStoreId,
-      generatedBy: currentUser.id,
-    });
+    const completedOrder = (await hasNativeCatalog())
+      ? await nativePos.savePrint(currentStoreId, currentUser.id, orderId, bill)
+      : await api.savePrint(orderId, {
+          ...bill,
+          storeId: currentStoreId,
+          generatedBy: currentUser.id,
+        });
 
     if (!options?.skipRefresh) {
       // Optimistic update: update the order with completed status
@@ -586,7 +729,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    const updatedOrder = await api.updateOrder(id, order);
+    const updatedOrder = (await hasNativeCatalog())
+      ? await nativePos.updateOrder(id, useAuthStore.getState().user?.id ?? '', order)
+      : await api.updateOrder(id, order);
 
     if (!options?.skipRefresh) {
       // Optimistic update: update the order in the array
@@ -601,7 +746,11 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.completeOrder(id, paymentMethod);
+    if (await hasNativeCatalog()) {
+      await nativePos.completeOrder(id, useAuthStore.getState().user?.id ?? '', paymentMethod);
+    } else {
+      await api.completeOrder(id, paymentMethod);
+    }
 
     if (!options?.skipRefresh) {
       // Optimistic update: remove completed order from active orders
@@ -616,7 +765,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    const cancelledOrder = await api.cancelOrder(id, reason);
+    const cancelledOrder = (await hasNativeCatalog())
+      ? await nativePos.cancelOrder(id, useAuthStore.getState().user?.id ?? '', reason)
+      : await api.cancelOrder(id, reason);
 
     if (!options?.skipRefresh) {
       // Optimistic update: update the order status to cancelled
@@ -638,7 +789,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    const merged = await api.mergeOrders(id, mergeOrderId);
+    const merged = (await hasNativeCatalog())
+      ? await nativePos.mergeOrders(id, mergeOrderId, useAuthStore.getState().user?.id ?? '')
+      : await api.mergeOrders(id, mergeOrderId);
     if (merged?.id) {
       // Optimistic update: swap in the merged order and drop the folded one.
       set(state => ({
@@ -658,6 +811,16 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
+      lastBillLimit = limit;
+      if (await hasNativeCatalog()) {
+        // Local reads are cheap: no cache layer needed.
+        const bills = await nativePos.listBills(currentStoreId, {
+          limit,
+          minDate: retentionMinDate(useAuthStore.getState().user, currentStoreId, get().stores),
+        });
+        set({ bills });
+        return;
+      }
       const cacheKey = cacheKeys.bills(currentStoreId);
 
       if (!bypassCache) {
@@ -683,11 +846,13 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    const created = await api.createBill({
-      ...bill,
-      storeId: currentStoreId,
-      generatedBy: currentUser.id,
-    }) as Bill;
+    const created = ((await hasNativeCatalog())
+      ? await nativePos.createBill(currentStoreId, currentUser.id, (bill as any).orderId, bill)
+      : await api.createBill({
+          ...bill,
+          storeId: currentStoreId,
+          generatedBy: currentUser.id,
+        })) as Bill;
     // The response is the issued bill — prepend it instead of refetching the
     // entire bill history.
     set(state => ({ bills: prependBill(state.bills, created) }));
@@ -714,6 +879,10 @@ export const useDataStore = create<DataState>((set, get) => ({
       throw new Error('Remote Billing is not enabled for this store.');
     }
 
+    // Remote billing (print on another device) is cloud-only: make sure the
+    // desktop's pending order changes reached the cloud first.
+    const native = await hasNativeCatalog();
+    if (native) await syncNow();
     await api.enqueueBill({
       ...bill,
       storeId: currentStoreId,
@@ -724,7 +893,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     cache.delete(cacheKeys.bills(currentStoreId));
 
     // Mark order as completed and release the table
-    const completed = await api.completeOrder(bill.orderId, bill.paymentMethod || 'cash');
+    const completed = native
+      ? await nativePos.completeOrder(bill.orderId, currentUser.id, bill.paymentMethod || 'cash')
+      : await api.completeOrder(bill.orderId, bill.paymentMethod || 'cash');
     if (completed?.id) {
       set(state => ({
         orders: state.orders.map(o => o.id === bill.orderId ? completed : o)
@@ -739,7 +910,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    return api.getNextInvoiceNo(currentStoreId);
+    return nextInvoiceNo(currentStoreId);
   },
 
   // Users
@@ -798,7 +969,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
-      const expenseCategories = await api.getExpenseCategories(currentStoreId);
+      const expenseCategories = (await hasNativeCatalog())
+        ? await nativeExpenses.listCategories(currentStoreId)
+        : await api.getExpenseCategories(currentStoreId);
       set({ expenseCategories: expenseCategories || [] });
     } catch (error) {
       console.error('Failed to fetch expense categories:', error);
@@ -810,17 +983,29 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.createExpenseCategory({ ...category, storeId: currentStoreId });
+    if (await hasNativeCatalog()) {
+      await nativeExpenses.createCategory(currentStoreId, category);
+    } else {
+      await api.createExpenseCategory({ ...category, storeId: currentStoreId });
+    }
     await get().fetchExpenseCategories();
   },
 
   updateExpenseCategory: async (id, category) => {
-    await api.updateExpenseCategory(id, category);
+    if (await hasNativeCatalog()) {
+      await nativeExpenses.updateCategory(id, category);
+    } else {
+      await api.updateExpenseCategory(id, category);
+    }
     await get().fetchExpenseCategories();
   },
 
   deleteExpenseCategory: async (id) => {
-    await api.deleteExpenseCategory(id);
+    if (await hasNativeCatalog()) {
+      await nativeExpenses.deleteCategory(id);
+    } else {
+      await api.deleteExpenseCategory(id);
+    }
     await get().fetchExpenseCategories();
   },
 
@@ -828,12 +1013,22 @@ export const useDataStore = create<DataState>((set, get) => ({
   fetchExpenses: async (startDate, endDate) => {
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
+    lastExpenseRange = { startDate, endDate };
     try {
-      const expenses = await api.getExpenses(currentStoreId, startDate, endDate);
+      const expenses = (await hasNativeCatalog())
+        ? await nativeExpenses.list(
+            currentStoreId, startDate, endDate,
+            retentionMinDate(useAuthStore.getState().user, currentStoreId, get().stores),
+          )
+        : await api.getExpenses(currentStoreId, startDate, endDate);
       set({ expenses: expenses || [] });
     } catch (error) {
       console.error('Failed to fetch expenses:', error);
     }
+  },
+
+  refreshExpenses: async () => {
+    await get().fetchExpenses(lastExpenseRange.startDate, lastExpenseRange.endDate);
   },
 
   createExpense: async (expense) => {
@@ -842,30 +1037,44 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    await api.createExpense({
-      ...expense,
-      storeId: currentStoreId,
-      createdBy: currentUser.id,
-    });
+    if (await hasNativeCatalog()) {
+      await nativeExpenses.create(currentStoreId, currentUser.id, expense);
+    } else {
+      await api.createExpense({
+        ...expense,
+        storeId: currentStoreId,
+        createdBy: currentUser.id,
+      });
+    }
     await get().fetchExpenses();
   },
 
   updateExpense: async (id, expense) => {
-    await api.updateExpense(id, expense);
+    if (await hasNativeCatalog()) {
+      await nativeExpenses.update(id, expense);
+    } else {
+      await api.updateExpense(id, expense);
+    }
     await get().fetchExpenses();
   },
 
   deleteExpense: async (id) => {
-    await api.deleteExpense(id);
+    if (await hasNativeCatalog()) {
+      await nativeExpenses.remove(id);
+    } else {
+      await api.deleteExpense(id);
+    }
     await get().fetchExpenses();
   },
 
-  // Raw Materials (inventory)
+  // Raw Materials (inventory) — local DB on desktop (synced natively), cloud API otherwise
   fetchRawMaterials: async () => {
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
-      const rawMaterials = await api.getRawMaterials(currentStoreId);
+      const rawMaterials = (await hasNativeCatalog())
+        ? await nativeInventory.listMaterials(currentStoreId)
+        : await api.getRawMaterials(currentStoreId);
       set({ rawMaterials: rawMaterials || [] });
     } catch (error) {
       console.error('Failed to fetch raw materials:', error);
@@ -878,17 +1087,29 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    await api.createRawMaterial({ ...material, storeId: currentStoreId, createdBy: currentUser.id });
+    const created: RawMaterial = (await hasNativeCatalog())
+      ? await nativeInventory.createMaterial(currentStoreId, currentUser.id, material)
+      : await api.createRawMaterial({ ...material, storeId: currentStoreId, createdBy: currentUser.id });
     await get().fetchRawMaterials();
+    return created;
   },
 
   updateRawMaterial: async (id, material) => {
-    await api.updateRawMaterial(id, material);
+    const currentUser = useAuthStore.getState().user;
+    if (await hasNativeCatalog()) {
+      await nativeInventory.updateMaterial(id, currentUser?.id ?? '', material);
+    } else {
+      await api.updateRawMaterial(id, material);
+    }
     await get().fetchRawMaterials();
   },
 
   deleteRawMaterial: async (id) => {
-    await api.deleteRawMaterial(id);
+    if (await hasNativeCatalog()) {
+      await nativeInventory.deleteMaterial(id);
+    } else {
+      await api.deleteRawMaterial(id);
+    }
     await get().fetchRawMaterials();
   },
 
@@ -896,8 +1117,11 @@ export const useDataStore = create<DataState>((set, get) => ({
   fetchRawMaterialPurchases: async (params) => {
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
+    lastPurchaseParams = params;
     try {
-      const rawMaterialPurchases = await api.getRawMaterialPurchases(currentStoreId, params);
+      const rawMaterialPurchases = (await hasNativeCatalog())
+        ? await nativeInventory.listPurchases(currentStoreId, params)
+        : await api.getRawMaterialPurchases(currentStoreId, params);
       set({ rawMaterialPurchases: rawMaterialPurchases || [] });
     } catch (error) {
       console.error('Failed to fetch raw material purchases:', error);
@@ -910,17 +1134,30 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    await api.createRawMaterialPurchase({ ...purchase, storeId: currentStoreId, createdBy: currentUser.id });
+    if (await hasNativeCatalog()) {
+      await nativeInventory.createPurchase(currentStoreId, currentUser.id, purchase);
+    } else {
+      await api.createRawMaterialPurchase({ ...purchase, storeId: currentStoreId, createdBy: currentUser.id });
+    }
     await Promise.all([get().fetchRawMaterialPurchases(), get().fetchRawMaterials()]);
   },
 
   updateRawMaterialPurchase: async (id, purchase) => {
-    await api.updateRawMaterialPurchase(id, purchase);
+    const currentUser = useAuthStore.getState().user;
+    if (await hasNativeCatalog()) {
+      await nativeInventory.updatePurchase(id, currentUser?.id ?? '', purchase);
+    } else {
+      await api.updateRawMaterialPurchase(id, purchase);
+    }
     await Promise.all([get().fetchRawMaterialPurchases(), get().fetchRawMaterials()]);
   },
 
   deleteRawMaterialPurchase: async (id) => {
-    await api.deleteRawMaterialPurchase(id);
+    if (await hasNativeCatalog()) {
+      await nativeInventory.deletePurchase(id);
+    } else {
+      await api.deleteRawMaterialPurchase(id);
+    }
     await Promise.all([get().fetchRawMaterialPurchases(), get().fetchRawMaterials()]);
   },
 
@@ -929,7 +1166,9 @@ export const useDataStore = create<DataState>((set, get) => ({
     const currentStoreId = useAuthStore.getState().currentStoreId;
     if (!currentStoreId) return;
     try {
-      const res = await api.getRawMaterialTransactions(currentStoreId, params);
+      const res = (await hasNativeCatalog())
+        ? await nativeInventory.listTransactions(currentStoreId, params)
+        : await api.getRawMaterialTransactions(currentStoreId, params);
       // Paginated requests return { items, total }; legacy calls return an array.
       if (Array.isArray(res)) {
         set({ rawMaterialTransactions: res || [], rawMaterialTransactionsTotal: res?.length || 0 });
@@ -948,13 +1187,40 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId || !currentUser) {
       throw new Error('User or store not authenticated');
     }
-    await api.createRawMaterialTransaction({ ...txn, storeId: currentStoreId, createdBy: currentUser.id });
+    if (await hasNativeCatalog()) {
+      await nativeInventory.createTransaction(currentStoreId, currentUser.id, txn);
+    } else {
+      await api.createRawMaterialTransaction({ ...txn, storeId: currentStoreId, createdBy: currentUser.id });
+    }
     await Promise.all([get().fetchRawMaterialTransactions(get().rawMaterialTxnQuery), get().fetchRawMaterials()]);
   },
 
   deleteRawMaterialTransaction: async (id) => {
-    await api.deleteRawMaterialTransaction(id);
+    if (await hasNativeCatalog()) {
+      await nativeInventory.deleteTransaction(id);
+    } else {
+      await api.deleteRawMaterialTransaction(id);
+    }
     await Promise.all([get().fetchRawMaterialTransactions(get().rawMaterialTxnQuery), get().fetchRawMaterials()]);
+  },
+
+  /** Background refresh after cloud order/bill/table changes, keeping list filters. */
+  refreshOrdersAndBills: async () => {
+    await Promise.all([
+      get().fetchOrders(lastOrderOptions),
+      get().fetchBills(true, lastBillLimit),
+      get().fetchTables(),
+      get().fetchTableSections(),
+    ]);
+  },
+
+  /** Background refresh after cloud inventory changes, keeping list filters. */
+  refreshInventory: async () => {
+    await Promise.all([
+      get().fetchRawMaterials(),
+      get().fetchRawMaterialPurchases(lastPurchaseParams),
+      get().fetchRawMaterialTransactions(get().rawMaterialTxnQuery),
+    ]);
   },
 
   setItemRecipe: async (itemId, lines) => {
@@ -962,7 +1228,7 @@ export const useDataStore = create<DataState>((set, get) => ({
     if (!currentStoreId) {
       throw new Error('Store not selected');
     }
-    await api.setItemRecipe(itemId, currentStoreId, lines);
+    await saveItemRecipe(currentStoreId, itemId, lines);
     // Item cost/profit derives from recipes — bust the items cache so the
     // list and profit columns reflect the new recipe immediately.
     cache.delete(cacheKeys.items(currentStoreId, false));
@@ -970,3 +1236,6 @@ export const useDataStore = create<DataState>((set, get) => ({
     await get().fetchItems({ includeProfit: true });
   },
 }));
+
+// Lets authStore read the loaded stores without importing this module.
+registerLoadedStores(() => useDataStore.getState().stores);

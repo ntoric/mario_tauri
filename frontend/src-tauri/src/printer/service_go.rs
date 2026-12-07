@@ -56,9 +56,12 @@ impl GoPrinterService {
                 .as_ref()
                 .map(|d| d.join(binary_name).to_string_lossy().to_string()),
             // Development: binaries directory
-            exe_dir
-                .as_ref()
-                .map(|d| d.join("../binaries").join(binary_name).to_string_lossy().to_string()),
+            exe_dir.as_ref().map(|d| {
+                d.join("../binaries")
+                    .join(binary_name)
+                    .to_string_lossy()
+                    .to_string()
+            }),
             // Fallback: on PATH
             Some(binary_name.to_string()),
         ];
@@ -74,7 +77,10 @@ impl GoPrinterService {
     }
 
     fn ensure_running(&self) -> Result<(), String> {
-        let mut guard = self.process.lock().map_err(|e| format!("Lock error: {}", e))?;
+        let mut guard = self
+            .process
+            .lock()
+            .map_err(|e| format!("Lock error: {}", e))?;
 
         // Check if the process is still alive
         if let Some(ref mut child) = *guard {
@@ -108,7 +114,10 @@ impl GoPrinterService {
     fn send_command(&self, request: &IPCRequest) -> Result<IPCResponse, String> {
         self.ensure_running()?;
 
-        let mut guard = self.process.lock().map_err(|e| format!("Lock error: {}", e))?;
+        let mut guard = self
+            .process
+            .lock()
+            .map_err(|e| format!("Lock error: {}", e))?;
         let child = guard.as_mut().ok_or("Go sidecar not running")?;
 
         // Send request as a single JSON line to stdin
@@ -132,8 +141,13 @@ impl GoPrinterService {
             return Err("Empty response from Go sidecar".to_string());
         }
 
-        let resp: IPCResponse = serde_json::from_str(line.trim())
-            .map_err(|e| format!("Failed to parse sidecar response: {} (raw: {})", e, line.trim()))?;
+        let resp: IPCResponse = serde_json::from_str(line.trim()).map_err(|e| {
+            format!(
+                "Failed to parse sidecar response: {} (raw: {})",
+                e,
+                line.trim()
+            )
+        })?;
 
         Ok(resp)
     }

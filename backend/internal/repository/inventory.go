@@ -128,7 +128,15 @@ func (r *InventoryRepository) CreateMaterial(ctx context.Context, m models.RawMa
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.CreateMaterialTx(ctx, tx, m, openingTxn); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// CreateMaterialTx is CreateMaterial inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both).
+func (r *InventoryRepository) CreateMaterialTx(ctx context.Context, tx *sql.Tx, m models.RawMaterial, openingTxn *models.RawMaterialTransaction) error {
 	var createdBy interface{}
 	if m.CreatedBy != "" {
 		createdBy = m.CreatedBy
@@ -149,7 +157,7 @@ func (r *InventoryRepository) CreateMaterial(ctx context.Context, m models.RawMa
 		}
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 func (r *InventoryRepository) UpdateMaterial(ctx context.Context, m models.RawMaterial) error {
@@ -158,6 +166,23 @@ func (r *InventoryRepository) UpdateMaterial(ctx context.Context, m models.RawMa
 			modified_by = $6, updated_at = CURRENT_TIMESTAMP
 		WHERE id = $7`,
 		m.Name, m.Unit, m.Description, m.MinStock, m.AvgCost, m.ModifiedBy, m.ID)
+	return err
+}
+
+// UpdateMaterialTx is UpdateMaterial inside the caller's transaction.
+func (r *InventoryRepository) UpdateMaterialTx(ctx context.Context, tx *sql.Tx, m models.RawMaterial) error {
+	_, err := tx.ExecContext(ctx, `
+		UPDATE raw_materials SET name = $1, unit = $2, description = $3, min_stock = $4, avg_cost = $5,
+			modified_by = $6, updated_at = CURRENT_TIMESTAMP
+		WHERE id = $7`,
+		m.Name, m.Unit, m.Description, m.MinStock, m.AvgCost, m.ModifiedBy, m.ID)
+	return err
+}
+
+// DeleteMaterialTx is DeleteMaterial inside the caller's transaction.
+func (r *InventoryRepository) DeleteMaterialTx(ctx context.Context, tx *sql.Tx, id, modifiedBy string) error {
+	_, err := tx.ExecContext(ctx,
+		"UPDATE raw_materials SET is_active = false, modified_by = $2 WHERE id = $1", id, modifiedBy)
 	return err
 }
 
@@ -383,9 +408,22 @@ func (r *InventoryRepository) CreatePurchase(ctx context.Context, p models.RawMa
 		return err
 	}
 	defer tx.Rollback()
-
-	if err := r.lockMaterial(ctx, tx, p.MaterialID); err != nil {
+	if _, err := r.CreatePurchaseTx(ctx, tx, p, txn); err != nil {
 		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.invalidateItemCostCache(ctx, p.StoreID)
+	return nil
+}
+
+// CreatePurchaseTx is CreatePurchase inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both).
+func (r *InventoryRepository) CreatePurchaseTx(ctx context.Context, tx *sql.Tx, p models.RawMaterialPurchase, txn models.RawMaterialTransaction) (string, error) {
+	var err error
+	if err := r.lockMaterial(ctx, tx, p.MaterialID); err != nil {
+		return "", err
 	}
 
 	var vendor, invoiceNo, paymentMethod, notes, createdBy interface{}
@@ -428,12 +466,12 @@ func (r *InventoryRepository) CreatePurchase(ctx context.Context, p models.RawMa
 			    modified_by = $6, updated_at = CURRENT_TIMESTAMP
 			WHERE id = $7`,
 			p.Quantity, p.TotalCost, vendor, invoiceNo, paymentMethod, createdBy, batchID); err != nil {
-			return err
+			return "", err
 		}
 		p.ID = batchID
 	} else {
 		if !errors.Is(err, sql.ErrNoRows) {
-			return err
+			return "", err
 		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO raw_material_purchases
@@ -442,7 +480,7 @@ func (r *InventoryRepository) CreatePurchase(ctx context.Context, p models.RawMa
 			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $4)`,
 			p.ID, p.StoreID, p.MaterialID, p.Quantity, p.UnitCost, p.TotalCost,
 			vendor, invoiceNo, p.PurchaseDate, paymentMethod, notes, createdBy); err != nil {
-			return err
+			return "", err
 		}
 	}
 
@@ -451,16 +489,12 @@ func (r *InventoryRepository) CreatePurchase(ctx context.Context, p models.RawMa
 		txn.UnitCost = p.UnitCost
 	}
 	if err := r.insertTransaction(ctx, tx, txn); err != nil {
-		return err
+		return "", err
 	}
 	if err := r.recomputeMaterial(ctx, tx, p.MaterialID); err != nil {
-		return err
+		return "", err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	r.invalidateItemCostCache(ctx, p.StoreID)
-	return nil
+	return p.ID, nil
 }
 
 // UpdatePurchase updates the purchase row and keeps the linked ledger entry in
@@ -472,7 +506,19 @@ func (r *InventoryRepository) UpdatePurchase(ctx context.Context, p models.RawMa
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.UpdatePurchaseTx(ctx, tx, p, oldMaterialID); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.invalidateItemCostCache(ctx, p.StoreID)
+	return nil
+}
 
+// UpdatePurchaseTx is UpdatePurchase inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both).
+func (r *InventoryRepository) UpdatePurchaseTx(ctx context.Context, tx *sql.Tx, p models.RawMaterialPurchase, oldMaterialID string) error {
 	if err := r.lockMaterial(ctx, tx, oldMaterialID); err != nil {
 		return err
 	}
@@ -496,11 +542,13 @@ func (r *InventoryRepository) UpdatePurchase(ctx context.Context, p models.RawMa
 		notes = p.Notes
 	}
 	if p.Quantity != 0 {
-		// Shift remaining_qty by the quantity delta on the same batch.
+		// Shift remaining_qty by the quantity delta on the same batch. The casts
+		// are required: with pgx both parameters arrive untyped and Postgres
+		// cannot resolve `unknown - unknown` (every purchase edit used to 500).
 		var oldQty float64
 		if err := tx.QueryRowContext(ctx, "SELECT quantity FROM raw_material_purchases WHERE id = $1", p.ID).Scan(&oldQty); err == nil {
 			if _, err := tx.ExecContext(ctx, `
-				UPDATE raw_material_purchases SET remaining_qty = GREATEST(0, remaining_qty + ($1 - $2)) WHERE id = $3`,
+				UPDATE raw_material_purchases SET remaining_qty = GREATEST(0, remaining_qty + ($1::numeric - $2::numeric)) WHERE id = $3`,
 				p.Quantity, oldQty, p.ID); err != nil {
 				return err
 			}
@@ -528,9 +576,12 @@ func (r *InventoryRepository) UpdatePurchase(ctx context.Context, p models.RawMa
 
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE raw_material_transactions
-		SET material_id = $1, quantity = $2, transaction_date = $3
-		WHERE reference_id = $4 AND type = 'purchase' AND is_active = true`,
-		p.MaterialID, p.Quantity, p.PurchaseDate, p.ID); err != nil {
+		SET material_id = $1, transaction_date = $2
+		WHERE reference_id = $3 AND type = 'purchase' AND is_active = true`,
+		p.MaterialID, p.PurchaseDate, p.ID); err != nil {
+		return err
+	}
+	if err := r.setPurchaseLedgerQty(ctx, tx, p.ID, p.Quantity); err != nil {
 		return err
 	}
 
@@ -542,10 +593,6 @@ func (r *InventoryRepository) UpdatePurchase(ctx context.Context, p models.RawMa
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	r.invalidateItemCostCache(ctx, p.StoreID)
 	return nil
 }
 
@@ -557,33 +604,89 @@ func (r *InventoryRepository) DeletePurchase(ctx context.Context, id, modifiedBy
 		return err
 	}
 	defer tx.Rollback()
-
-	var materialID, purchaseStoreID string
-	if err := tx.QueryRowContext(ctx,
-		"SELECT material_id, store_id FROM raw_material_purchases WHERE id = $1", id).Scan(&materialID, &purchaseStoreID); err != nil {
-		return err
-	}
-	if err := r.lockMaterial(ctx, tx, materialID); err != nil {
-		return err
-	}
-
-	if _, err := tx.ExecContext(ctx,
-		"UPDATE raw_material_purchases SET is_active = false, modified_by = $2 WHERE id = $1",
-		id, modifiedBy); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		"UPDATE raw_material_transactions SET is_active = false WHERE reference_id = $1 AND type = 'purchase'",
-		id); err != nil {
-		return err
-	}
-	if err := r.recomputeMaterial(ctx, tx, materialID); err != nil {
+	purchaseStoreID, err := r.DeletePurchaseTx(ctx, tx, id, modifiedBy)
+	if err != nil {
 		return err
 	}
 	if err := tx.Commit(); err != nil {
 		return err
 	}
 	r.invalidateItemCostCache(ctx, purchaseStoreID)
+	return nil
+}
+
+// DeletePurchaseTx is DeletePurchase inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both). Returns the purchase's store id.
+func (r *InventoryRepository) DeletePurchaseTx(ctx context.Context, tx *sql.Tx, id, modifiedBy string) (string, error) {
+	var materialID, purchaseStoreID string
+	if err := tx.QueryRowContext(ctx,
+		"SELECT material_id, store_id FROM raw_material_purchases WHERE id = $1", id).Scan(&materialID, &purchaseStoreID); err != nil {
+		return "", err
+	}
+	if err := r.lockMaterial(ctx, tx, materialID); err != nil {
+		return "", err
+	}
+
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE raw_material_purchases SET is_active = false, modified_by = $2 WHERE id = $1",
+		id, modifiedBy); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx,
+		"UPDATE raw_material_transactions SET is_active = false WHERE reference_id = $1 AND type = 'purchase'",
+		id); err != nil {
+		return "", err
+	}
+	if err := r.recomputeMaterial(ctx, tx, materialID); err != nil {
+		return "", err
+	}
+	return purchaseStoreID, nil
+}
+
+// setPurchaseLedgerQty makes a batch's 'purchase' ledger rows add up to its
+// quantity. A batch has several rows when same-price buys were merged into
+// it; setting each row to the batch total (as before) counted it repeatedly.
+// Increases go to the newest row; decreases come off newest-first, never
+// taking a row below zero.
+func (r *InventoryRepository) setPurchaseLedgerQty(ctx context.Context, tx *sql.Tx, purchaseID string, qty float64) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, quantity FROM raw_material_transactions
+		WHERE reference_id = $1 AND type = 'purchase' AND is_active = true
+		ORDER BY transaction_date DESC, created_at DESC, id DESC`, purchaseID)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	var qtys []float64
+	sum := 0.0
+	for rows.Next() {
+		var id string
+		var q float64
+		if err := rows.Scan(&id, &q); err != nil {
+			rows.Close()
+			return err
+		}
+		ids, qtys, sum = append(ids, id), append(qtys, q), sum+q
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(ids) == 0 {
+		return err
+	}
+	delta := qty - sum
+	for i := range ids {
+		if delta == 0 {
+			break
+		}
+		next := qtys[i] + delta
+		if next < 0 && i < len(ids)-1 {
+			next = 0
+		}
+		delta -= next - qtys[i]
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE raw_material_transactions SET quantity = $1::numeric WHERE id = $2`, next, ids[i]); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
@@ -723,7 +826,15 @@ func (r *InventoryRepository) CreateTransaction(ctx context.Context, t models.Ra
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.CreateTransactionTx(ctx, tx, t); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// CreateTransactionTx is CreateTransaction inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both).
+func (r *InventoryRepository) CreateTransactionTx(ctx context.Context, tx *sql.Tx, t models.RawMaterialTransaction) error {
 	if err := r.lockMaterial(ctx, tx, t.MaterialID); err != nil {
 		return err
 	}
@@ -738,7 +849,7 @@ func (r *InventoryRepository) CreateTransaction(ctx context.Context, t models.Ra
 	if err := r.recomputeMaterial(ctx, tx, t.MaterialID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // DeleteTransaction soft-deletes a manual ledger row and recomputes the
@@ -749,7 +860,15 @@ func (r *InventoryRepository) DeleteTransaction(ctx context.Context, id, modifie
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.DeleteTransactionTx(ctx, tx, id, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// DeleteTransactionTx is DeleteTransaction inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both).
+func (r *InventoryRepository) DeleteTransactionTx(ctx context.Context, tx *sql.Tx, id, modifiedBy string) error {
 	var materialID string
 	var delQty float64
 	if err := tx.QueryRowContext(ctx,
@@ -767,7 +886,7 @@ func (r *InventoryRepository) DeleteTransaction(ctx context.Context, id, modifie
 	if err := r.recomputeMaterial(ctx, tx, materialID); err != nil {
 		return err
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ---------- Purchase cost report ----------
@@ -883,7 +1002,19 @@ func (r *InventoryRepository) SetItemRecipe(ctx context.Context, storeID, itemID
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.SetItemRecipeTx(ctx, tx, storeID, itemID, lines, modifiedBy); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	r.invalidateItemCostCache(ctx, storeID)
+	return nil
+}
 
+// SetItemRecipeTx is SetItemRecipe inside the caller's transaction (no commit, no cache
+// invalidation — the caller does both).
+func (r *InventoryRepository) SetItemRecipeTx(ctx context.Context, tx *sql.Tx, storeID, itemID string, lines []models.ItemRecipeLineInput, modifiedBy string) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM item_recipes WHERE item_id = $1", itemID); err != nil {
 		return err
 	}
@@ -899,10 +1030,6 @@ func (r *InventoryRepository) SetItemRecipe(ctx context.Context, storeID, itemID
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	r.invalidateItemCostCache(ctx, storeID)
 	return nil
 }
 

@@ -3,7 +3,6 @@ package handler
 import (
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"cafe-backend/internal/gst"
@@ -384,134 +383,8 @@ func (h *Handler) checkCancelGuard(r *http.Request, orderID string) error {
 	return nil
 }
 
-// validateGSTStoreFields validates GST-related store fields present in a
-// create/update payload. raw is the JSON field map (empty string/absent
-// handled), existing the current store (nil on create). Returns the
-// normalized column values to persist, or an error message for 400.
-func validateGSTStoreFields(raw map[string]interface{}, existing *models.Store) (map[string]interface{}, string) {
-	norm := map[string]interface{}{}
-
-	resolvedGSTIN := ""
-	resolvedState := ""
-	resolvedReg := "regular"
-	if existing != nil {
-		resolvedGSTIN = existing.GSTIN
-		resolvedState = existing.StateCode
-		resolvedReg = existing.GSTRegistrationType
-		if resolvedReg == "" {
-			resolvedReg = "regular"
-		}
-	}
-
-	gstinTouched := false
-	if v, ok := raw["gstin"]; ok {
-		gstinTouched = true
-		s, _ := v.(string)
-		s = gst.NormalizeGSTIN(s)
-		if s != "" {
-			if err := gst.ValidateGSTIN(s); err != nil {
-				return nil, "Invalid GSTIN: " + err.Error()
-			}
-		}
-		resolvedGSTIN = s
-		norm["gstin"] = s
-	}
-	if v, ok := raw["stateCode"]; ok {
-		s, _ := v.(string)
-		s = strings.ToUpper(strings.TrimSpace(s))
-		if s != "" && !gst.ValidStateCode(s) {
-			return nil, "Invalid stateCode " + s
-		}
-		resolvedState = s
-		norm["state_code"] = s
-	}
-	if v, ok := raw["gstRegistrationType"]; ok {
-		s, _ := v.(string)
-		if s == "" {
-			s = "regular"
-		}
-		if !gst.ValidRegistrationType(s) {
-			return nil, "Invalid gstRegistrationType " + s
-		}
-		resolvedReg = s
-		norm["gst_registration_type"] = s
-	}
-	for _, pair := range [][2]string{{"invoicePrefix", "invoice_prefix"}, {"creditNotePrefix", "credit_note_prefix"}} {
-		if v, ok := raw[pair[0]]; ok {
-			s, _ := v.(string)
-			s = strings.ToUpper(strings.TrimSpace(s))
-			if s != "" && !gst.ValidPrefix(s) {
-				return nil, "Invalid " + pair[0] + " (1-5 chars of A-Z 0-9 -)"
-			}
-			norm[pair[1]] = s
-		}
-	}
-	for _, pair := range [][2]string{{"swiggyGstin", "swiggy_gstin"}, {"zomatoGstin", "zomato_gstin"}, {"otherEcoGstin", "other_eco_gstin"}} {
-		if v, ok := raw[pair[0]]; ok {
-			s, _ := v.(string)
-			s = gst.NormalizeGSTIN(s)
-			if s != "" {
-				if err := gst.ValidateECOGSTIN(s); err != nil {
-					return nil, "Invalid " + pair[0] + ": " + err.Error()
-				}
-			}
-			norm[pair[1]] = s
-		}
-	}
-	if v, ok := raw["defaultSacCode"]; ok {
-		s, _ := v.(string)
-		s = strings.TrimSpace(s)
-		if s != "" && !validHSNLen(s) {
-			return nil, "Invalid defaultSacCode (4, 6 or 8 digits)"
-		}
-		norm["default_sac_code"] = s
-	}
-
-	// GSTIN ↔ state code consistency: when a GSTIN is set and no explicit
-	// state code came with the request, derive it from the GSTIN; when both
-	// were supplied, they must agree.
-	if resolvedGSTIN != "" {
-		if _, ok := raw["stateCode"]; !ok {
-			norm["state_code"] = resolvedGSTIN[:2]
-			resolvedState = resolvedGSTIN[:2]
-		} else if resolvedState != resolvedGSTIN[:2] {
-			return nil, "stateCode does not match the GSTIN state prefix"
-		}
-	}
-
-	// Changing registration to a tax-paying type requires a valid GSTIN on
-	// the resulting store. Legacy stores already in that state and not being
-	// touched are left alone, and so are stores with tax switched off.
-	taxEnabled := existing != nil && existing.TaxEnabled
-	if v, ok := raw["taxEnabled"].(bool); ok {
-		taxEnabled = v
-	}
-	if taxEnabled && (gstinTouched || has(raw, "gstRegistrationType")) &&
-		(resolvedReg == gst.RegistrationRegular || resolvedReg == gst.RegistrationComposition) &&
-		gst.ValidateGSTIN(resolvedGSTIN) != nil {
-		return nil, "A valid GSTIN is required for registration type " + resolvedReg
-	}
-
-	return norm, ""
-}
-
-func has(m map[string]interface{}, k string) bool {
-	_, ok := m[k]
-	return ok
-}
-
 // validHSNLen reports whether s is a 4, 6 or 8 digit HSN/SAC code.
-func validHSNLen(s string) bool {
-	if len(s) != 4 && len(s) != 6 && len(s) != 8 {
-		return false
-	}
-	for _, c := range s {
-		if c < '0' || c > '9' {
-			return false
-		}
-	}
-	return true
-}
+func validHSNLen(s string) bool { return gst.ValidHSNLen(s) }
 
 // validateItemGSTFields validates the GST fields of an item payload.
 func validateItemGSTFields(i *models.Item) string {

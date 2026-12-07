@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { getItemRecipe, saveItemRecipe } from '../services/nativeSync';
 import { Link } from 'react-router-dom';
 import { Plus, Trash2, X, Loader2, Receipt, Package, Star } from 'lucide-react';
 import { useDataStore, useUIStore, useAuthStore } from '../stores';
 import { Button } from './ui/Button';
 import { formatCurrency } from '../utils/currency';
 import { isTaxEnabled, getDefaultTaxPercent } from '../utils/tax';
-import { api } from '../services/api';
 import notify from '../utils/toast';
 import type { Item, ItemRecipeLine } from '../types';
 
@@ -27,7 +27,7 @@ const emptyLineForm = () => ({ materialId: '', quantity: '' });
 // Global item create/edit modal driven by uiStore.itemModal — mounted once in
 // Layout so it can be opened from any page (e.g. the order page context menu).
 const ItemModal: React.FC = () => {
-  const { categories, stores, rawMaterials, createItem, updateItem, fetchItems, fetchCategories, fetchRawMaterials, setItemRecipe, gstMeta, fetchGstMeta } = useDataStore();
+  const { categories, stores, rawMaterials, createItem, updateItem, fetchItems, fetchCategories, fetchRawMaterials, createRawMaterial, setItemRecipe, gstMeta, fetchGstMeta } = useDataStore();
   const { currentStoreId } = useAuthStore();
   const currentStore = stores.find(s => s.id === currentStoreId);
   const taxEnabled = isTaxEnabled(currentStore);
@@ -64,7 +64,7 @@ const ItemModal: React.FC = () => {
   const loadItemRecipe = useCallback(async (itemId: string) => {
     setLoadingRecipe(true);
     try {
-      const lines: ItemRecipeLine[] = await api.getItemRecipe(itemId);
+      const lines: ItemRecipeLine[] = await getItemRecipe(itemId);
       setRecipeLines((lines || []).map(l => ({
         key: l.id, materialId: l.materialId, quantity: String(l.quantity),
         name: l.materialName, unit: l.materialUnit, avgCost: l.materialAvgCost,
@@ -128,7 +128,7 @@ const ItemModal: React.FC = () => {
       .filter(l => parseFloat(l.quantity) > 0)
       .map(l => ({ materialId: l.materialId, quantity: parseFloat(l.quantity) }));
     if (lines.length === 0) return;
-    await api.setItemRecipe(itemId, currentStoreId, lines);
+    await saveItemRecipe(currentStoreId, itemId, lines);
   };
 
   const handleItemSubmit = async (e?: React.FormEvent) => {
@@ -209,8 +209,8 @@ const ItemModal: React.FC = () => {
     if (!name || creatingMaterial) return;
     setCreatingMaterial(true);
     try {
-      const created = await api.createRawMaterial({ name, unit: newMaterialUnit, storeId: currentStoreId });
-      await fetchRawMaterials();
+      // Local DB on desktop (synced later), cloud in the browser.
+      const created = await createRawMaterial({ name, unit: newMaterialUnit });
       selectMaterialOption({ id: created.id, name: created.name || name });
       notify.success(`Material "${name}" created`);
     } catch (err: any) {

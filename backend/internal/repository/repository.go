@@ -93,6 +93,8 @@ type Repository struct {
 	SupportTicket   *SupportTicketRepository
 	Subscription    *SubscriptionRepository
 	Inventory       *InventoryRepository
+	Sync            *SyncRepository
+	DeviceKey       *DeviceKeyRepository
 	Cache           *MemoryCache
 	db              *sql.DB
 }
@@ -123,6 +125,8 @@ func NewRepository(db *sql.DB, redisCache *RedisCache) *Repository {
 		SupportTicket:   &SupportTicketRepository{db: db},
 		Subscription:    &SubscriptionRepository{db: db},
 		Inventory:       &InventoryRepository{db: db, redis: redisCache},
+		Sync:            &SyncRepository{db: db, redis: redisCache},
+		DeviceKey:       &DeviceKeyRepository{db: db},
 		Cache:           cache,
 	}
 }
@@ -270,8 +274,19 @@ func (r *StoreRepository) GetAll(ctx context.Context, role, userID, storeID stri
 }
 
 func (r *StoreRepository) GetByID(ctx context.Context, id string) (*models.Store, error) {
+	return r.getByID(ctx, r.db, id)
+}
+
+// GetByIDTx is GetByID inside the caller's transaction.
+func (r *StoreRepository) GetByIDTx(ctx context.Context, tx *sql.Tx, id string) (*models.Store, error) {
+	return r.getByID(ctx, tx, id)
+}
+
+func (r *StoreRepository) getByID(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...interface{}) *sql.Row
+}, id string) (*models.Store, error) {
 	sqlStr := "SELECT id, name, branch, location, gstin, fssai_no, phone, secondary_phone, printer_name, printer_vendor_id, printer_product_id, invoice_size, kot_print_enabled, remote_billing_enabled, remote_printer_device_id, logo_url, theme_color, tax_enabled, default_tax_percent, gst_registration_type, state_code, prices_include_tax, invoice_prefix, credit_note_prefix, default_sac_code, swiggy_gstin, zomato_gstin, other_eco_gstin, is_active, app_version, app_version_seen_at, created_at, data_retention_days, my_plan_enabled FROM stores WHERE id = $1"
-	row := r.db.QueryRowContext(ctx, sqlStr, id)
+	row := q.QueryRowContext(ctx, sqlStr, id)
 
 	var s models.Store
 	var branch, location, gstin, fssaiNo, phone, secondaryPhone, printerName, printerVendor, printerProduct, remotePrinterDevice, logoURL, themeColor, appVersion sql.NullString
@@ -344,6 +359,17 @@ func (r *StoreRepository) Create(ctx context.Context, s models.Store) error {
 }
 
 func (r *StoreRepository) Update(ctx context.Context, id string, updates map[string]interface{}) error {
+	return r.update(ctx, r.db, id, updates)
+}
+
+// UpdateTx is Update inside the caller's transaction.
+func (r *StoreRepository) UpdateTx(ctx context.Context, tx *sql.Tx, id string, updates map[string]interface{}) error {
+	return r.update(ctx, tx, id, updates)
+}
+
+func (r *StoreRepository) update(ctx context.Context, ex interface {
+	ExecContext(context.Context, string, ...interface{}) (sql.Result, error)
+}, id string, updates map[string]interface{}) error {
 	if len(updates) == 0 {
 		return nil
 	}
@@ -360,7 +386,7 @@ func (r *StoreRepository) Update(ctx context.Context, id string, updates map[str
 	query += fmt.Sprintf("updated_at = CURRENT_TIMESTAMP WHERE id = $%d", idx)
 	args = append(args, id)
 
-	_, err := r.db.ExecContext(ctx, query, args...)
+	_, err := ex.ExecContext(ctx, query, args...)
 	return err
 }
 
@@ -1218,6 +1244,54 @@ func (r *TableRepository) Delete(ctx context.Context, id string) error {
 	return err
 }
 
+// ---- Transaction variants used by desktop sync (same SQL as above) ----
+
+// CreateTx inserts a table inside the caller's transaction.
+func (r *TableRepository) CreateTx(ctx context.Context, tx *sql.Tx, t models.Table) error {
+	var name interface{}
+	if t.Name != nil && *t.Name != "" {
+		name = *t.Name
+	}
+	_, err := tx.ExecContext(ctx, "INSERT INTO tables (id, store_id, number, name, seats, position_x, position_y, section) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
+		t.ID, t.StoreID, t.Number, name, t.Seats, t.Position.X, t.Position.Y, t.Section)
+	return err
+}
+
+// NextNumberTx is NextNumber inside the caller's transaction.
+func (r *TableRepository) NextNumberTx(ctx context.Context, tx *sql.Tx, storeID string, section *string) (int, error) {
+	var n int
+	var sec interface{}
+	if section != nil {
+		sec = *section
+	}
+	err := tx.QueryRowContext(ctx,
+		"SELECT COALESCE(MAX(number), 0) + 1 FROM tables WHERE store_id = $1 AND COALESCE(section, '') = COALESCE($2::text, '')",
+		storeID, sec).Scan(&n)
+	return n, err
+}
+
+// UpdateTx is Update inside the caller's transaction.
+func (r *TableRepository) UpdateTx(ctx context.Context, tx *sql.Tx, t models.Table) error {
+	_, err := tx.ExecContext(ctx, "UPDATE tables SET number = $1, seats = $2, position_x = $3, position_y = $4, section = $5, name = COALESCE($6, name), modified_by = $7 WHERE id = $8",
+		t.Number, t.Seats, t.Position.X, t.Position.Y, t.Section, t.Name, t.ModifiedBy, t.ID)
+	return err
+}
+
+// DeleteTx is Delete inside the caller's transaction.
+func (r *TableRepository) DeleteTx(ctx context.Context, tx *sql.Tx, id string) error {
+	_, err := tx.ExecContext(ctx, "DELETE FROM tables WHERE id = $1", id)
+	return err
+}
+
+// CreateSectionTx is CreateSection with a caller-chosen id (the desktop's,
+// so its local row and the cloud row stay the same record).
+func (r *TableRepository) CreateSectionTx(ctx context.Context, tx *sql.Tx, id, storeID, name string) error {
+	_, err := tx.ExecContext(ctx,
+		"INSERT INTO table_sections (id, store_id, name) VALUES ($1, $2, $3) ON CONFLICT (store_id, name) DO NOTHING",
+		id, storeID, name)
+	return err
+}
+
 // RenameSection bulk-renames a section within a store (case-sensitive match).
 // If oldName is empty, it targets tables with NULL section (the default).
 // It also renames the matching row in table_sections so the catalog stays in sync.
@@ -1227,7 +1301,14 @@ func (r *TableRepository) RenameSection(ctx context.Context, storeID, oldName, n
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.RenameSectionTx(ctx, tx, storeID, oldName, newName, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// RenameSectionTx is RenameSection inside the caller's transaction.
+func (r *TableRepository) RenameSectionTx(ctx context.Context, tx *sql.Tx, storeID, oldName, newName, modifiedBy string) error {
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE tables SET section = $1, modified_by = $4 WHERE store_id = $2 AND COALESCE(section, '') = COALESCE($3, '')",
 		newName, storeID, oldName, modifiedBy); err != nil {
@@ -1242,7 +1323,7 @@ func (r *TableRepository) RenameSection(ctx context.Context, storeID, oldName, n
 		}
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 // DeleteSection clears the section on all tables in the given section,
@@ -1254,7 +1335,14 @@ func (r *TableRepository) DeleteSection(ctx context.Context, storeID, sectionNam
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.DeleteSectionTx(ctx, tx, storeID, sectionName, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// DeleteSectionTx is DeleteSection inside the caller's transaction.
+func (r *TableRepository) DeleteSectionTx(ctx context.Context, tx *sql.Tx, storeID, sectionName, modifiedBy string) error {
 	if _, err := tx.ExecContext(ctx,
 		"UPDATE tables SET section = NULL, modified_by = $3 WHERE store_id = $1 AND COALESCE(section, '') = COALESCE($2, '')",
 		storeID, sectionName, modifiedBy); err != nil {
@@ -1267,7 +1355,7 @@ func (r *TableRepository) DeleteSection(ctx context.Context, storeID, sectionNam
 		return err
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 // GetSections returns all sections defined for a store from the table_sections catalog.
@@ -1308,20 +1396,24 @@ func (r *TableRepository) SetDefaultSection(ctx context.Context, storeID, name, 
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.SetDefaultSectionTx(ctx, tx, uuid.New().String(), storeID, name, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// SetDefaultSectionTx is SetDefaultSection inside the caller's transaction;
+// newID is used if the section's catalog row has to be created.
+func (r *TableRepository) SetDefaultSectionTx(ctx context.Context, tx *sql.Tx, newID, storeID, name, modifiedBy string) error {
 	if _, err := tx.ExecContext(ctx,
 		"INSERT INTO table_sections (id, store_id, name) VALUES ($1, $2, $3) ON CONFLICT (store_id, name) DO NOTHING",
-		uuid.New().String(), storeID, name); err != nil {
+		newID, storeID, name); err != nil {
 		return err
 	}
-
-	if _, err := tx.ExecContext(ctx,
+	_, err := tx.ExecContext(ctx,
 		"UPDATE table_sections SET is_default = (name = $2), modified_by = $3 WHERE store_id = $1",
-		storeID, name, modifiedBy); err != nil {
-		return err
-	}
-
-	return tx.Commit()
+		storeID, name, modifiedBy)
+	return err
 }
 
 // ==========================================
@@ -1554,7 +1646,15 @@ func (r *OrderRepository) Create(ctx context.Context, o models.Order) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.CreateTx(ctx, tx, o); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// CreateTx is Create inside the caller's transaction.
+func (r *OrderRepository) CreateTx(ctx context.Context, tx *sql.Tx, o models.Order) error {
+	var err error
 	// table_name falls back to the referenced table's name so clients that
 	// only send tableId still get the alphanumeric label snapshotted.
 	sqlStr := `INSERT INTO orders (id, store_id, table_id, table_number, table_name, status, order_type, customer_name, customer_mobile, total_amount, tax_amount, discount_amount, payment_method, order_source, created_by)
@@ -1613,7 +1713,7 @@ func (r *OrderRepository) Create(ctx context.Context, o models.Order) error {
 		}
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 func (r *OrderRepository) Update(ctx context.Context, id string, updates map[string]interface{}, items []models.OrderItem, hasItems bool, modifiedBy string) error {
@@ -1622,7 +1722,15 @@ func (r *OrderRepository) Update(ctx context.Context, id string, updates map[str
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.UpdateTx(ctx, tx, id, updates, items, hasItems, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// UpdateTx is Update inside the caller's transaction.
+func (r *OrderRepository) UpdateTx(ctx context.Context, tx *sql.Tx, id string, updates map[string]interface{}, items []models.OrderItem, hasItems bool, modifiedBy string) error {
+	var err error
 	if hasItems {
 		// Clean and insert items
 		_, err = tx.ExecContext(ctx, "DELETE FROM order_items WHERE order_id = $1", id)
@@ -1691,7 +1799,7 @@ func (r *OrderRepository) Update(ctx context.Context, id string, updates map[str
 		}
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 // Complete marks the order paid/completed and, atomically in the same
@@ -1703,7 +1811,15 @@ func (r *OrderRepository) Complete(ctx context.Context, id, paymentMethod, modif
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.CompleteTx(ctx, tx, id, paymentMethod, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// CompleteTx is Complete inside the caller's transaction.
+func (r *OrderRepository) CompleteTx(ctx context.Context, tx *sql.Tx, id, paymentMethod, modifiedBy string) error {
+	var err error
 	var storeID string
 	err = tx.QueryRowContext(ctx, `
 		UPDATE orders SET status = 'completed', payment_status = 'paid', payment_method = $1, modified_by = $3, updated_at = CURRENT_TIMESTAMP
@@ -1719,7 +1835,7 @@ func (r *OrderRepository) Complete(ctx context.Context, id, paymentMethod, modif
 		return err
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 func (r *OrderRepository) Cancel(ctx context.Context, id, modifiedBy, reason string) error {
@@ -1728,7 +1844,15 @@ func (r *OrderRepository) Cancel(ctx context.Context, id, modifiedBy, reason str
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.CancelTx(ctx, tx, id, modifiedBy, reason); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// CancelTx is Cancel inside the caller's transaction.
+func (r *OrderRepository) CancelTx(ctx context.Context, tx *sql.Tx, id, modifiedBy, reason string) error {
+	var err error
 	_, err = tx.ExecContext(ctx, `
 		UPDATE orders SET status = 'cancelled', cancelled_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP, modified_by = $2 WHERE id = $1
 	`, id, modifiedBy)
@@ -1750,7 +1874,7 @@ func (r *OrderRepository) Cancel(ctx context.Context, id, modifiedBy, reason str
 		return err
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 // ErrOrderNotMergeable is returned by MergeOrders when either order is missing
@@ -1768,7 +1892,15 @@ func (r *OrderRepository) MergeOrders(ctx context.Context, primaryID, secondaryI
 		return err
 	}
 	defer tx.Rollback()
+	if err := r.MergeOrdersTx(ctx, tx, primaryID, secondaryID, combinedTableName, modifiedBy); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
 
+// MergeOrdersTx is MergeOrders inside the caller's transaction.
+func (r *OrderRepository) MergeOrdersTx(ctx context.Context, tx *sql.Tx, primaryID, secondaryID, combinedTableName, modifiedBy string) error {
+	var err error
 	// Lock both order rows so a concurrent complete/cancel can't race the merge.
 	type orderTotals struct {
 		status   string
@@ -1837,7 +1969,7 @@ func (r *OrderRepository) MergeOrders(ctx context.Context, primaryID, secondaryI
 		return err
 	}
 
-	return tx.Commit()
+	return nil
 }
 
 // ==========================================

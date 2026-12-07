@@ -1,9 +1,17 @@
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import { api } from '../services/api';
+import { api, API_URL } from '../services/api';
+import { hasNativeAuth, nativeLogin, nativeLogout } from '../services/nativeAuth';
 import { authStorage, AUTH_KEYS } from '../services/authStorage';
 import type { User } from '../types';
-import { useDataStore } from './dataStore';
+
+// The loaded store list lives in dataStore, which imports this module. It
+// registers a getter here rather than being imported back: the import cycle
+// made TypeScript lose this store's types as dataStore grew.
+let loadedStores: () => { id: string; name: string; branch?: string }[] = () => [];
+export function registerLoadedStores(getter: () => { id: string; name: string; branch?: string }[]) {
+  loadedStores = getter;
+}
 
 // Helper to clear persisted auth storage
 const clearAuthStorage = () => {
@@ -64,7 +72,7 @@ const isStoreAllowedForUser = (user: User, storeId: string): boolean => {
   // The store may not be in user.stores yet (e.g. just created) — accept it if
   // it exists in the loaded store list.
   try {
-    return (useDataStore.getState().stores ?? []).some((s: any) => s.id === storeId);
+    return (loadedStores() ?? []).some((s) => s.id === storeId);
   } catch {
     return false;
   }
@@ -85,7 +93,11 @@ export const useAuthStore = create<AuthState>()(
         
         set({ isLoading: true });
         try {
-          const data = await api.login(username, password);
+          // Desktop: cloud login that also issues an encrypted device key
+          // (kept natively). Browser: the existing login, unchanged.
+          const data = (await hasNativeAuth())
+            ? await nativeLogin(API_URL, username, password)
+            : await api.login(username, password);
           if (data.token && data.user) {
             api.setToken(data.token);
             
@@ -184,7 +196,12 @@ export const useAuthStore = create<AuthState>()(
 
       logout: () => {
         // Invalidate the server-side session; don't block local cleanup.
-        api.logout().catch(() => {});
+        const token = api.getToken();
+        void hasNativeAuth().then((native) =>
+          // Desktop: revoke the device key (and session) in the cloud; if
+          // offline, the native layer finishes the revoke when back online.
+          native ? nativeLogout(token) : api.logout().catch(() => {}),
+        );
         get().clearAuth();
       },
 
@@ -208,8 +225,7 @@ export const useAuthStore = create<AuthState>()(
         if (fromUser) return fromUser;
         // If not in user.stores (e.g., newly created), try to get from dataStore
         try {
-          const dataStore = useDataStore.getState();
-          return dataStore?.stores?.find((s: any) => s.id === currentStoreId);
+          return loadedStores().find((s) => s.id === currentStoreId);
         } catch {
           return undefined;
         }

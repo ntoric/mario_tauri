@@ -141,6 +141,12 @@ func main() {
 	r.Group(func(r chi.Router) {
 		r.Post("/api/auth/login", h.Login)
 		r.Post("/api/auth/logout", h.Logout)
+
+		// Desktop device keys (authenticated by the key itself)
+		r.Post("/api/auth/device/login", h.DeviceLogin)
+		r.Post("/api/auth/device/session", h.DeviceSession)
+		r.Post("/api/auth/device/verify", h.DeviceVerify)
+		r.Post("/api/auth/device/revoke", h.DeviceRevoke)
 		r.Get("/api/stores/default", h.GetDefaultStore)
 		r.Get("/api/support-config", h.GetSupportConfig)
 		r.Get("/api/app-update", h.GetAppUpdate)
@@ -190,6 +196,13 @@ func main() {
 		r.Post("/api/items", h.CreateItem)
 		r.Put("/api/items/{id}", h.UpdateItem)
 		r.Delete("/api/items/{id}", h.DeleteItem)
+
+		// Desktop offline sync (categories + items)
+		r.Post("/api/sync/snapshot", h.SyncSnapshot)
+		r.Get("/api/sync/pull", h.SyncPull)
+		r.Post("/api/sync/ack", h.SyncAck)
+		r.Post("/api/sync/push", h.SyncPush)
+		r.Post("/api/sync/invoice-block", h.SyncInvoiceBlock)
 		r.Get("/api/items/{itemId}/expenses", h.GetItemExpenses)
 		r.Post("/api/items/{itemId}/expenses", h.CreateItemExpense)
 		r.Put("/api/item-expenses/{id}", h.UpdateItemExpense)

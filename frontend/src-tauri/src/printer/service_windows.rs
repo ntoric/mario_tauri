@@ -59,28 +59,15 @@ struct DriverInfo8 {
 }
 
 extern "system" {
-    fn OpenPrinterW(
-        printer_name: *const u16,
-        printer_handle: *mut isize,
-        default: usize,
-    ) -> i32;
+    fn OpenPrinterW(printer_name: *const u16, printer_handle: *mut isize, default: usize) -> i32;
 
     fn ClosePrinter(printer_handle: isize) -> i32;
 
-    fn StartDocPrinterW(
-        printer_handle: isize,
-        level: u32,
-        doc_info: *const DocInfo1,
-    ) -> u32;
+    fn StartDocPrinterW(printer_handle: isize, level: u32, doc_info: *const DocInfo1) -> u32;
 
     fn StartPagePrinter(printer_handle: isize) -> i32;
 
-    fn WritePrinter(
-        printer_handle: isize,
-        buf: *const u8,
-        cb_buf: u32,
-        written: *mut u32,
-    ) -> i32;
+    fn WritePrinter(printer_handle: isize, buf: *const u8, cb_buf: u32, written: *mut u32) -> i32;
 
     fn EndPagePrinter(printer_handle: isize) -> i32;
 
@@ -108,7 +95,10 @@ extern "system" {
 
 /// Convert a Rust string to a null-terminated UTF-16 Vec.
 fn to_wide(s: &str) -> Vec<u16> {
-    OsStr::new(s).encode_wide().chain(std::iter::once(0)).collect()
+    OsStr::new(s)
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect()
 }
 
 /// Read a null-terminated UTF-16 pointer into a Rust String.
@@ -178,13 +168,7 @@ fn print_raw(printer_name: &str, data: &[u8]) -> Result<(), String> {
     let mut h_printer: isize = 0;
 
     // Open the printer
-    let ret = unsafe {
-        OpenPrinterW(
-            wide_name.as_ptr(),
-            &mut h_printer as *mut isize,
-            0,
-        )
-    };
+    let ret = unsafe { OpenPrinterW(wide_name.as_ptr(), &mut h_printer as *mut isize, 0) };
     if ret == 0 {
         return Err(format!(
             "OpenPrinter failed for '{}' (error code: {})",
@@ -236,14 +220,7 @@ fn print_raw_inner(h_printer: isize, printer_name: &str, data: &[u8]) -> Result<
 
     // WritePrinter
     let mut written: u32 = 0;
-    let ret = unsafe {
-        WritePrinter(
-            h_printer,
-            data.as_ptr(),
-            data.len() as u32,
-            &mut written,
-        )
-    };
+    let ret = unsafe { WritePrinter(h_printer, data.as_ptr(), data.len() as u32, &mut written) };
 
     // EndPagePrinter + EndDocPrinter regardless of write result
     unsafe {
