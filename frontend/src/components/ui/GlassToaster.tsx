@@ -2,6 +2,7 @@ import React from 'react';
 import { useToaster, resolveValue, toast as hotToast, Toast } from 'react-hot-toast';
 import { CheckCircle2, XCircle, AlertTriangle, Info } from 'lucide-react';
 import { Ic, Spin } from '../gr';
+import { useAppearanceStore } from '../../stores/appearanceStore';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info' | 'loading';
 
@@ -26,19 +27,36 @@ const VARIANT_ICONS: Record<ToastVariant, React.ReactNode> = {
  * `notify` helper in utils/toast.
  */
 export const GlassToaster: React.FC = () => {
-  const { toasts, handlers } = useToaster();
+  const position = useAppearanceStore((s) => s.toastPosition);
+  const seconds = useAppearanceStore((s) => s.toastDuration);
+  const showProgress = useAppearanceStore((s) => s.toastProgress);
+  const duration = Math.round(seconds * 1000);
+
+  // Default lifetimes come from Appearance. Errors stay at least 5s so they
+  // can be read; an explicit duration passed to toast() still wins.
+  const { toasts, handlers } = useToaster({
+    duration,
+    error: { duration: Math.max(duration, 5000) },
+  });
   const { startPause, endPause, calculateOffset, updateHeight } = handlers;
+
+  const [vert, horiz] = position.split('-') as ['top' | 'bottom', 'left' | 'center' | 'right'];
+  const stackStyle: React.CSSProperties = { [vert]: 20 };
+  if (horiz === 'center') stackStyle.left = '50%';
+  else stackStyle[horiz] = 20;
 
   return (
     <div
-      className="gr gr-toaststack"
+      className={`gr gr-toaststack gr-toaststack--${vert} gr-toaststack--${horiz}`}
       onMouseEnter={startPause}
       onMouseLeave={endPause}
-      style={{ top: 20, right: 20 }}
+      style={stackStyle}
     >
       {toasts.map((t) => {
         const offset = calculateOffset(t, { reverseOrder: false, gutter: 10 });
         const variant = getVariant(t);
+        const y = vert === 'top' ? offset : -offset;
+        const timed = t.type !== 'loading' && Number.isFinite(t.duration);
 
         return (
           <div
@@ -49,10 +67,10 @@ export const GlassToaster: React.FC = () => {
               }
             }}
             className={`pos-toast-positioner ${t.visible ? 'is-in' : 'is-out'}`}
-            style={{ transform: `translateY(${offset}px)` }}
+            style={{ transform: `${horiz === 'center' ? 'translateX(-50%) ' : ''}translateY(${y}px)` }}
           >
             <div
-              className={`gr-toast ${t.visible ? '' : 'is-leaving'}`}
+              className={`gr-toast gr-toast--${variant} ${t.visible ? '' : 'is-leaving'}`}
               {...t.ariaProps}
             >
               <span className="gr-toast__icon">
@@ -67,6 +85,13 @@ export const GlassToaster: React.FC = () => {
                 >
                   <Ic name="x" size={14} />
                 </button>
+              )}
+              {showProgress && timed && t.visible && (
+                <span
+                  className="gr-toast__progress"
+                  style={{ animationDuration: `${t.duration}ms` }}
+                  aria-hidden="true"
+                />
               )}
             </div>
           </div>

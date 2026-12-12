@@ -2,6 +2,7 @@
    Every component renders the kit's markup so the app reads tokens only. */
 import React, { useEffect, useRef, useState } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import marioMark from '../../gooseroot/logos/mario-mark.svg';
 import { grIcon, grLogo, grLens, hasGrIcon, type GrLogoKind } from '../../gooseroot/runtime';
 
 const cx = (...parts: Array<string | false | null | undefined>) => parts.filter(Boolean).join(' ');
@@ -41,6 +42,35 @@ export const Logo: React.FC<{ kind?: GrLogoKind; width?: number | string; classN
     style={{ width, ...style }}
     dangerouslySetInnerHTML={{ __html: grLogo(kind) }}
   />
+);
+
+/** Mario POS brand lockup: the "m" app mark, plus "Mario POS / by gooseroot" when not compact. */
+export const MarioLogo: React.FC<{ compact?: boolean; light?: boolean; className?: string; style?: React.CSSProperties }> = ({
+  compact = false,
+  light = false,
+  className = '',
+  style,
+}) => (
+  <span
+    className={cx('mario-logo', compact && 'mario-logo--compact', light && 'mario-logo--light', className)}
+    style={style}
+    role="img"
+    aria-label="Mario POS by Gooseroot"
+  >
+    <img className="mario-logo__mark" src={marioMark} alt="" aria-hidden="true" />
+    {!compact && (
+      <span className="mario-logo__text" aria-hidden="true">
+        <span className="mario-logo__name">Mario POS</span>
+        <span className="mario-logo__by">
+          by
+          <span
+            className="mario-logo__gr"
+            dangerouslySetInnerHTML={{ __html: grLogo(light ? 'wordmark' : 'wordmark-white') }}
+          />
+        </span>
+      </span>
+    )}
+  </span>
 );
 
 export const Lens: React.FC<{ white?: boolean; size?: number; className?: string }> = ({ white, size = 64, className = '' }) => (

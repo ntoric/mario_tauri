@@ -12,7 +12,7 @@ import SyncStatusIndicator from './SyncStatusIndicator';
 import MobileConnectButton from './MobileConnectButton';
 import { PageHeaderProvider, usePageHeader } from '../contexts/PageHeaderContext';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
-import { Ic, Logo, IconBtn, Dropdown, MenuItem, MenuSep, Avatar, Seg } from './gr';
+import { Ic, MarioLogo, IconBtn, Dropdown, MenuItem, MenuSep, Avatar, Seg } from './gr';
 
 // Isolated so the 1s tick only re-renders the clock, not the whole layout tree.
 const NavbarClock: React.FC = () => {
@@ -76,6 +76,10 @@ const LayoutContent: React.FC = () => {
   const sidebarStyle = useAppearanceStore((s) => s.sidebarStyle);
   const sidebarLocked = useAppearanceStore((s) => s.sidebarLocked);
   const setSidebarLocked = useAppearanceStore((s) => s.setSidebarLocked);
+  const sidebarDesign = useAppearanceStore((s) => s.sidebarDesign);
+  const showThemeSwitch = useAppearanceStore((s) => s.topbarThemeSwitch);
+  // Light sidebar surfaces need the coloured logo; brand/ink rails keep the white one.
+  const lightRail = sidebarDesign === 'surface' || sidebarDesign === 'docked' || sidebarDesign === 'floating';
   const [sidebarHover, setSidebarHover] = useState(false);
   const sidebarExpanded =
     sidebarLocked || sidebarStyle === 'expanded' || (sidebarStyle === 'hover' && sidebarHover);
@@ -163,7 +167,7 @@ const LayoutContent: React.FC = () => {
               }}
             />
           ) : (
-            <Logo kind={sidebarExpanded ? "wordmark-white" : "symbol-white"} width="100%" />
+            <MarioLogo compact={!sidebarExpanded} light={lightRail} />
           )}
         </span>
 
@@ -228,15 +232,17 @@ const LayoutContent: React.FC = () => {
           <SyncStatusIndicator />
           <MobileConnectButton />
           {showStoreSelector ? <StoreSelector /> : <NavbarClock />}
-          <Seg
-            plain={false}
-            value={isDark ? 'dark' : 'light'}
-            onChange={(v) => setColorMode(v as 'light' | 'dark')}
-            options={[
-              { value: 'light', icon: <Ic name="sun" size={16} />, title: 'Light mode' },
-              { value: 'dark', icon: <Ic name="moon" size={16} />, title: 'Dark mode' },
-            ]}
-          />
+          {showThemeSwitch && (
+            <Seg
+              plain={false}
+              value={isDark ? 'dark' : 'light'}
+              onChange={(v) => setColorMode(v as 'light' | 'dark')}
+              options={[
+                { value: 'light', icon: <Ic name="sun" size={16} />, title: 'Light mode' },
+                { value: 'dark', icon: <Ic name="moon" size={16} />, title: 'Dark mode' },
+              ]}
+            />
+          )}
           <IconBtn
             className="stats-toggle"
             label={statsVisible ? 'Hide stats widgets' : 'Show stats widgets'}

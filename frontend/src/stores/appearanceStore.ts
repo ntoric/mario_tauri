@@ -12,6 +12,19 @@ export type Density = 'compact' | 'comfortable' | 'spacious';
 export type SidebarPosition = 'left' | 'right';
 export type SidebarStyle = 'expanded' | 'icons' | 'hover';
 export type ContentWidth = 'full' | 'boxed';
+export type SidebarDesign = 'gradient' | 'surface' | 'docked' | 'docked-gradient' | 'ink' | 'floating';
+export type TopbarDesign = 'minimal' | 'floating' | 'docked' | 'frosted' | 'gradient' | 'ink';
+export type CardSurface = 'shadow' | 'border' | 'flat' | 'glass';
+export type TableDesign = 'clean' | 'tint' | 'brand' | 'airy';
+export type TabStyle = 'default' | 'underline' | 'pills' | 'filled' | 'cards' | 'chips';
+export type TabPadding = 'compact' | 'standard' | 'spacious';
+export type EmptyStyle = 'ring' | 'dashed' | 'tint' | 'minimal';
+export type EmptyAlign = 'center' | 'left';
+export type ButtonSize = 'small' | 'medium' | 'large';
+export type ToastStyle = 'ink' | 'surface' | 'glass' | 'accent';
+export type ToastPosition =
+  | 'top-left' | 'top-center' | 'top-right'
+  | 'bottom-left' | 'bottom-center' | 'bottom-right';
 
 export interface AccentPreset {
   id: Exclude<AccentId, 'custom'>;
@@ -32,18 +45,111 @@ export const ACCENT_PRESETS: AccentPreset[] = [
   { id: 'graphite', name: 'Graphite', color: '#3f3f46' },
 ];
 
-interface AppearanceState {
+/** Slider ranges for the type & icon size controls. */
+export const SIZE_RANGES = {
+  fontHeading: { min: 18, max: 34, def: 24, label: 'Headings' },
+  fontSubheading: { min: 14, max: 24, def: 18, label: 'Subheadings' },
+  fontBody: { min: 12, max: 20, def: 14, label: 'Paragraphs & body' },
+  fontCaption: { min: 10, max: 16, def: 12, label: 'Captions & labels' },
+  iconSize: { min: 14, max: 26, def: 20, label: 'Icons' },
+} as const;
+export type SizeKey = keyof typeof SIZE_RANGES;
+
+export interface AppearancePrefs {
+  // Colours
   accent: AccentId;
   customAccent: string;
+  highContrast: boolean;
+  // Text & shape
   textSize: TextSize;
   cornerStyle: CornerStyle;
+  fontHeading: number;
+  fontSubheading: number;
+  fontBody: number;
+  fontCaption: number;
+  iconSize: number;
+  buttonSize: ButtonSize;
+  // Layout
   density: Density;
+  contentWidth: ContentWidth;
+  reduceMotion: boolean;
+  // Sidebar
+  sidebarDesign: SidebarDesign;
   sidebarPosition: SidebarPosition;
   sidebarStyle: SidebarStyle;
   sidebarLocked: boolean;
-  contentWidth: ContentWidth;
+  // Topbar
+  topbarDesign: TopbarDesign;
+  topbarSticky: boolean;
+  topbarThemeSwitch: boolean;
+  // Tables & cards
+  cardSurface: CardSurface;
+  tableDesign: TableDesign;
   stripedRows: boolean;
-  reduceMotion: boolean;
+  gridlines: boolean;
+  // Tabs
+  tabStyle: TabStyle;
+  tabPadding: TabPadding;
+  tabsFullWidth: boolean;
+  // Empty states
+  emptyStyle: EmptyStyle;
+  emptyAlign: EmptyAlign;
+  emptyIcon: boolean;
+  emptyAction: boolean;
+  // Toasts
+  toastStyle: ToastStyle;
+  toastPosition: ToastPosition;
+  /** Auto-dismiss time in seconds. */
+  toastDuration: number;
+  toastProgress: boolean;
+}
+
+export const APPEARANCE_DEFAULTS: AppearancePrefs = {
+  accent: 'tangerine',
+  customAccent: '#1a64d1',
+  highContrast: false,
+  textSize: 'default',
+  cornerStyle: 'sharp',
+  fontHeading: SIZE_RANGES.fontHeading.def,
+  fontSubheading: SIZE_RANGES.fontSubheading.def,
+  fontBody: SIZE_RANGES.fontBody.def,
+  fontCaption: SIZE_RANGES.fontCaption.def,
+  iconSize: SIZE_RANGES.iconSize.def,
+  buttonSize: 'medium',
+  density: 'compact',
+  contentWidth: 'full',
+  reduceMotion: false,
+  sidebarDesign: 'gradient',
+  sidebarPosition: 'left',
+  sidebarStyle: 'hover',
+  sidebarLocked: false,
+  topbarDesign: 'frosted',
+  topbarSticky: true,
+  topbarThemeSwitch: true,
+  cardSurface: 'shadow',
+  tableDesign: 'clean',
+  stripedRows: true,
+  gridlines: false,
+  tabStyle: 'default',
+  tabPadding: 'standard',
+  tabsFullWidth: false,
+  emptyStyle: 'ring',
+  emptyAlign: 'center',
+  emptyIcon: true,
+  emptyAction: true,
+  toastStyle: 'ink',
+  toastPosition: 'top-right',
+  toastDuration: 3.5,
+  toastProgress: true,
+};
+
+const PREF_KEYS = Object.keys(APPEARANCE_DEFAULTS) as (keyof AppearancePrefs)[];
+const SIZE_KEYS = Object.keys(SIZE_RANGES) as SizeKey[];
+
+interface AppearanceState extends AppearancePrefs {
+  setPref: <K extends keyof AppearancePrefs>(key: K, value: AppearancePrefs[K]) => void;
+  resetSizes: () => void;
+  resetAll: () => void;
 
   setAccent: (accent: AccentId) => void;
   setCustomAccent: (hex: string) => void;
@@ -58,37 +164,37 @@ interface AppearanceState {
   setReduceMotion: (v: boolean) => void;
 }
 
-type AppearancePrefs = Omit<AppearanceState,
-  | 'setAccent' | 'setCustomAccent' | 'setTextSize' | 'setCornerStyle'
-  | 'setDensity' | 'setSidebarPosition' | 'setSidebarStyle' | 'setSidebarLocked' | 'setContentWidth'
-  | 'setStripedRows' | 'setReduceMotion'>;
-
-const defaults: AppearancePrefs = {
-  accent: 'tangerine',
-  customAccent: '#1a64d1',
-  textSize: 'default',
-  cornerStyle: 'sharp',
-  density: 'compact',
-  sidebarPosition: 'left',
-  sidebarStyle: 'hover',
-  sidebarLocked: false,
-  contentWidth: 'full',
-  stripedRows: true,
-  reduceMotion: false,
-};
+/** Drop unknown keys and values of the wrong type from persisted JSON. */
+function sanitize(raw: Record<string, unknown>): Partial<AppearancePrefs> {
+  const out: Record<string, unknown> = {};
+  for (const k of PREF_KEYS) {
+    if (k in raw && typeof raw[k] === typeof APPEARANCE_DEFAULTS[k]) out[k] = raw[k];
+  }
+  for (const k of SIZE_KEYS) {
+    const v = out[k];
+    if (typeof v === 'number') {
+      const r = SIZE_RANGES[k];
+      out[k] = Math.min(r.max, Math.max(r.min, Math.round(v)));
+    }
+  }
+  if (typeof out.toastDuration === 'number') {
+    out.toastDuration = Math.min(8, Math.max(2, out.toastDuration));
+  }
+  return out as Partial<AppearancePrefs>;
+}
 
 function loadPrefs(): AppearancePrefs {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...defaults, ...JSON.parse(raw) };
+    if (raw) return { ...APPEARANCE_DEFAULTS, ...sanitize(JSON.parse(raw)) };
     // migrate the pre-appearance-store sidebar flag
     if (localStorage.getItem(LEGACY_SIDEBAR_KEY) === '1') {
-      return { ...defaults, sidebarStyle: 'expanded' };
+      return { ...APPEARANCE_DEFAULTS, sidebarStyle: 'expanded' };
     }
   } catch {
     // localStorage unavailable or corrupt
   }
-  return { ...defaults };
+  return { ...APPEARANCE_DEFAULTS };
 }
 
 function hexToRgb(hex: string) {
@@ -117,15 +223,38 @@ const CUSTOM_PROPS = [
 export function applyAppearance(prefs: AppearancePrefs) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  const ds = root.dataset;
 
-  root.dataset.accent = prefs.accent;
-  root.dataset.textSize = prefs.textSize;
-  root.dataset.corners = prefs.cornerStyle;
-  root.dataset.density = prefs.density;
-  root.dataset.sidebarPos = prefs.sidebarPosition;
-  root.dataset.contentWidth = prefs.contentWidth;
-  root.dataset.striped = String(prefs.stripedRows);
-  root.dataset.motion = prefs.reduceMotion ? 'reduced' : 'normal';
+  ds.accent = prefs.accent;
+  ds.contrast = prefs.highContrast ? 'high' : 'normal';
+  ds.textSize = prefs.textSize;
+  ds.corners = prefs.cornerStyle;
+  ds.density = prefs.density;
+  ds.contentWidth = prefs.contentWidth;
+  ds.motion = prefs.reduceMotion ? 'reduced' : 'normal';
+  ds.btnSize = prefs.buttonSize;
+  ds.sidebarDesign = prefs.sidebarDesign;
+  ds.sidebarPos = prefs.sidebarPosition;
+  ds.topbar = prefs.topbarDesign;
+  ds.topbarSticky = String(prefs.topbarSticky);
+  ds.cards = prefs.cardSurface;
+  ds.table = prefs.tableDesign;
+  ds.striped = String(prefs.stripedRows);
+  ds.gridlines = String(prefs.gridlines);
+  ds.tabs = prefs.tabStyle;
+  ds.tabPad = prefs.tabPadding;
+  ds.tabsFull = String(prefs.tabsFullWidth);
+  ds.empty = prefs.emptyStyle;
+  ds.emptyAlign = prefs.emptyAlign;
+  ds.emptyIcon = String(prefs.emptyIcon);
+  ds.emptyAction = String(prefs.emptyAction);
+  ds.toast = prefs.toastStyle;
+
+  root.style.setProperty('--fs-heading', `${prefs.fontHeading}px`);
+  root.style.setProperty('--fs-sub', `${prefs.fontSubheading}px`);
+  root.style.setProperty('--fs-body', `${prefs.fontBody}px`);
+  root.style.setProperty('--fs-caption', `${prefs.fontCaption}px`);
+  root.style.setProperty('--ic-scale', String(+(prefs.iconSize / SIZE_RANGES.iconSize.def).toFixed(3)));
 
   // Preset accents are driven purely by CSS attribute rules so both themes are
   // covered; a custom hex needs computed shades applied as inline properties.
@@ -155,30 +284,34 @@ function persist(prefs: AppearancePrefs) {
   }
 }
 
-const pick = (s: AppearanceState): AppearancePrefs => ({
-  accent: s.accent,
-  customAccent: s.customAccent,
-  textSize: s.textSize,
-  cornerStyle: s.cornerStyle,
-  density: s.density,
-  sidebarPosition: s.sidebarPosition,
-  sidebarStyle: s.sidebarStyle,
-  sidebarLocked: s.sidebarLocked,
-  contentWidth: s.contentWidth,
-  stripedRows: s.stripedRows,
-  reduceMotion: s.reduceMotion,
-});
+export const pickPrefs = (s: AppearancePrefs): AppearancePrefs => {
+  const out = {} as Record<string, unknown>;
+  for (const k of PREF_KEYS) out[k] = s[k];
+  return out as unknown as AppearancePrefs;
+};
 
 export const useAppearanceStore = create<AppearanceState>((set, get) => {
   const update = (patch: Partial<AppearancePrefs>) => {
     set(patch);
-    const prefs = pick(get());
+    const prefs = pickPrefs(get());
     persist(prefs);
     applyAppearance(prefs);
   };
 
   return {
     ...loadPrefs(),
+    setPref: (key, value) => update({ [key]: value } as Partial<AppearancePrefs>),
+    resetSizes: () => update({
+      fontHeading: SIZE_RANGES.fontHeading.def,
+      fontSubheading: SIZE_RANGES.fontSubheading.def,
+      fontBody: SIZE_RANGES.fontBody.def,
+      fontCaption: SIZE_RANGES.fontCaption.def,
+      iconSize: SIZE_RANGES.iconSize.def,
+      buttonSize: APPEARANCE_DEFAULTS.buttonSize,
+      textSize: APPEARANCE_DEFAULTS.textSize,
+    }),
+    resetAll: () => update({ ...APPEARANCE_DEFAULTS }),
+
     setAccent: (accent) => update({ accent }),
     setCustomAccent: (customAccent) => update({ customAccent, accent: 'custom' }),
     setTextSize: (textSize) => update({ textSize }),
@@ -201,7 +334,7 @@ applyAppearance(loadPrefs());
 try {
   new MutationObserver(() => {
     const s = useAppearanceStore.getState();
-    if (s.accent === 'custom') applyAppearance(pick(s));
+    if (s.accent === 'custom') applyAppearance(pickPrefs(s));
   }).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 } catch {
   // observer unavailable
