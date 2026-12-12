@@ -10,12 +10,18 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   static const String _guestAccentKey = 'appearance_accent_guest';
   static const String _guestScaleKey = 'appearance_scale_guest';
   static const String _guestTableActionsKey = 'appearance_table_actions_guest';
+  static const String _guestTableSizeKey = 'appearance_table_size_guest';
+
+  /// Table card size steps: -1 small, 0 medium (default), 1 large, 2 XL.
+  static const int minTableCardSize = -1;
+  static const int maxTableCardSize = 2;
 
   String _currentThemeId = AppThemeOptions.defaultOption.id;
   ThemeMode _themeMode = ThemeMode.system;
   int? _accentValue;
   double _fontScale = 1.0;
   bool _showTableActions = false;
+  int _tableCardSize = 0;
   String? _currentUserId;
   bool _isLoaded = false;
 
@@ -95,6 +101,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
   /// Whether occupied table cards show their quick-action buttons. Off by
   /// default — the same actions are always in the press-and-hold menu.
   bool get showTableActions => _showTableActions;
+
+  /// Size step for table cards on the Tables screen: each step up removes
+  /// one grid column (bigger cards), each step down adds one.
+  int get tableCardSize => _tableCardSize;
 
   /// Resolves the effective brightness for the current mode.
   bool isDarkMode([Brightness? platformBrightness]) {
@@ -183,6 +193,19 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
+  /// Sets the table card size step (clamped to the supported range).
+  Future<void> setTableCardSize(int size) async {
+    final clamped = size.clamp(minTableCardSize, maxTableCardSize);
+    if (clamped == _tableCardSize) {
+      return;
+    }
+
+    _tableCardSize = clamped;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_tableSizeStorageKey, clamped);
+  }
+
   /// Restores accent and text size to the brand defaults.
   Future<void> resetAppearance() async {
     _accentValue = null;
@@ -216,6 +239,10 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
     _showTableActions = prefs.getBool(_tableActionsStorageKey) ??
         prefs.getBool(_guestTableActionsKey) ??
         false;
+    _tableCardSize = (prefs.getInt(_tableSizeStorageKey) ??
+            prefs.getInt(_guestTableSizeKey) ??
+            0)
+        .clamp(minTableCardSize, maxTableCardSize);
     _syncColors();
 
     _isLoaded = true;
@@ -266,5 +293,12 @@ class ThemeProvider extends ChangeNotifier with WidgetsBindingObserver {
       return _guestTableActionsKey;
     }
     return 'appearance_table_actions_user_$_currentUserId';
+  }
+
+  String get _tableSizeStorageKey {
+    if (_currentUserId == null || _currentUserId!.isEmpty) {
+      return _guestTableSizeKey;
+    }
+    return 'appearance_table_size_user_$_currentUserId';
   }
 }

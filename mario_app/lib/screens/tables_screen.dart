@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../providers/auth_provider.dart';
@@ -1028,12 +1029,17 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                 .toList()
           ),
     ]..removeWhere((g) => g.tables.isEmpty);
-    final crossAxisCount = ResponsiveHelper.getGridCrossAxisCount(context);
+    // The user's card-size step shifts the responsive column count: bigger
+    // cards mean fewer columns, smaller cards mean more.
+    final crossAxisCount = (ResponsiveHelper.getGridCrossAxisCount(context) -
+            themeProvider.tableCardSize)
+        .clamp(1, 8);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
-      appBar: const AppHeader(
+      appBar: AppHeader(
         title: 'Tables',
+        actions: [_buildCardSizeMenu(themeProvider)],
       ),
       body: Column(
         children: [
@@ -1067,6 +1073,19 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                               final cardWidth = (constraints.maxWidth -
                                       spacing * (crossAxisCount - 1)) /
                                   crossAxisCount;
+                              // Cards are laid out at no less than
+                              // [_minCardDesignWidth] and scaled down to fit,
+                              // so small sizes shrink instead of overflowing.
+                              final scale = math.min(
+                                  1.0, cardWidth / _minCardDesignWidth);
+                              final designWidth = cardWidth / scale;
+                              // Square cards when the action row is hidden
+                              // (capped so a single wide column stays
+                              // compact); taller when the buttons need room.
+                              final designHeight =
+                                  themeProvider.showTableActions
+                                      ? 182.0
+                                      : math.min(designWidth, 220.0);
                               var cardIndex = 0;
                               return Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1088,15 +1107,20 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
                                             in groupedTables[g].tables)
                                           SizedBox(
                                             width: cardWidth,
-                                            // Square cards when the action
-                                            // row is hidden; taller when the
-                                            // buttons need room at the bottom.
-                                            height: themeProvider
-                                                    .showTableActions
-                                                ? 182
-                                                : cardWidth,
-                                            child: _buildTableCard(
-                                                table, data, cardIndex++),
+                                            height: designHeight * scale,
+                                            child: scale < 1
+                                                ? FittedBox(
+                                                    child: SizedBox(
+                                                      width: designWidth,
+                                                      height: designHeight,
+                                                      child: _buildTableCard(
+                                                          table,
+                                                          data,
+                                                          cardIndex++),
+                                                    ),
+                                                  )
+                                                : _buildTableCard(
+                                                    table, data, cardIndex++),
                                           ),
                                       ],
                                     ),
@@ -1110,6 +1134,59 @@ class _TablesScreenState extends State<TablesScreen> with RouteAware {
           ),
         ],
       ),
+    );
+  }
+
+  static const double _minCardDesignWidth = 124;
+
+  static const _cardSizeOptions = [
+    (size: -1, label: 'Small', icon: Icons.apps_rounded),
+    (size: 0, label: 'Medium', icon: Icons.grid_view_rounded),
+    (size: 1, label: 'Large', icon: Icons.view_module_rounded),
+    (size: 2, label: 'Extra large', icon: Icons.crop_square_rounded),
+  ];
+
+  Widget _buildCardSizeMenu(ThemeProvider themeProvider) {
+    final current = themeProvider.tableCardSize;
+    return PopupMenuButton<int>(
+      tooltip: 'Table size',
+      icon: Icon(
+        _cardSizeOptions.firstWhere((o) => o.size == current).icon,
+        color: AppColors.dark,
+      ),
+      initialValue: current,
+      onSelected: themeProvider.setTableCardSize,
+      itemBuilder: (_) => [
+        for (final o in _cardSizeOptions)
+          PopupMenuItem<int>(
+            value: o.size,
+            child: Row(
+              children: [
+                Icon(
+                  o.icon,
+                  size: 18,
+                  color: o.size == current
+                      ? AppColors.primary
+                      : AppColors.gray500,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  o.label,
+                  style: TextStyle(
+                    fontWeight:
+                        o.size == current ? FontWeight.w800 : FontWeight.w500,
+                    color: AppColors.dark,
+                  ),
+                ),
+                if (o.size == current) ...[
+                  const Spacer(),
+                  Icon(Icons.check_rounded,
+                      size: 18, color: AppColors.primary),
+                ],
+              ],
+            ),
+          ),
+      ],
     );
   }
 

@@ -72,10 +72,16 @@ class MarioApp extends StatelessWidget {
                 data: mediaQuery.copyWith(
                   textScaler: TextScaler.linear(themeProvider.fontScale),
                 ),
-                child: PaletteRebuilder(
-                  signature: '$isDark|${themeProvider.currentThemeId}'
-                      '|${themeProvider.accentColor?.toARGB32()}',
-                  child: child ?? const SizedBox.shrink(),
+                // Screens use transparent Scaffolds; pushed routes have no
+                // AnimatedGradientBackground behind them, so paint the themed
+                // page colour under the Navigator (otherwise it's black).
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                  child: PaletteRebuilder(
+                    signature: '$isDark|${themeProvider.currentThemeId}'
+                        '|${themeProvider.accentColor?.toARGB32()}',
+                    child: child ?? const SizedBox.shrink(),
+                  ),
                 ),
               );
             },

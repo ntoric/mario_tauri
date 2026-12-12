@@ -9,6 +9,7 @@ import ItemModal from './ItemModal';
 import CategoryModal from './CategoryModal';
 import UpdateBanner from './UpdateBanner';
 import SyncStatusIndicator from './SyncStatusIndicator';
+import MobileConnectButton from './MobileConnectButton';
 import { PageHeaderProvider, usePageHeader } from '../contexts/PageHeaderContext';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
 import { Ic, Logo, IconBtn, Dropdown, MenuItem, MenuSep, Avatar, Seg } from './gr';
@@ -225,6 +226,7 @@ const LayoutContent: React.FC = () => {
           </div>
           <div className="gr-spacer" />
           <SyncStatusIndicator />
+          <MobileConnectButton />
           {showStoreSelector ? <StoreSelector /> : <NavbarClock />}
           <Seg
             plain={false}

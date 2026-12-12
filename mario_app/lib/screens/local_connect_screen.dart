@@ -350,12 +350,33 @@ class _LocalConnectScreenState extends State<LocalConnectScreen> {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  TextButton(
-                    onPressed: _connectingId == null ? _useCloud : null,
-                    child: Text(
-                      'Sign in with a cloud account instead',
-                      style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.primary),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(child: Divider(color: AppColors.muted.withValues(alpha: 0.3))),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text('or', style: TextStyle(fontSize: 12, color: AppColors.muted)),
+                      ),
+                      Expanded(child: Divider(color: AppColors.muted.withValues(alpha: 0.3))),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 50,
+                    child: OutlinedButton.icon(
+                      onPressed: _connectingId == null ? _useCloud : null,
+                      icon: const Icon(Icons.cloud_outlined, size: 20),
+                      label: const Text(
+                        'Sign in to cloud account',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.primary,
+                        side: BorderSide(color: AppColors.primary),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                      ),
                     ),
                   ),
                   const SizedBox(height: 20),

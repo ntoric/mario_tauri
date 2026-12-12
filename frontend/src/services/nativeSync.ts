@@ -22,7 +22,7 @@ export interface SyncStatus {
   message?: string | null;
 }
 
-function isTauri(): boolean {
+export function isTauri(): boolean {
   return typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window);
 }
 

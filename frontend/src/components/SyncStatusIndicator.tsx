@@ -54,7 +54,6 @@ const SyncStatusIndicator: React.FC = () => {
 
   if (!status || status.state === 'idle') return null;
 
-  const pending = status.pending > 0 ? ` · ${status.pending} pending` : '';
   let icon = <Ic icon={Cloud} size={14} />;
   let label = 'Synced';
   let variant = 'success';
@@ -68,7 +67,7 @@ const SyncStatusIndicator: React.FC = () => {
     }
     case 'offline':
       icon = <Ic icon={CloudOff} size={14} />;
-      label = `Offline${pending}`;
+      label = 'Offline';
       variant = 'neutral';
       break;
     case 'error':
@@ -77,7 +76,7 @@ const SyncStatusIndicator: React.FC = () => {
       variant = 'danger';
       break;
     default:
-      label = `Synced${pending}`;
+      label = 'Synced';
   }
 
   const title = [

@@ -315,9 +315,15 @@ class LocalServerService {
 
   // ------------------------------------------------------------ saved state
 
-  Future<bool> isLocalMode() async {
+  /// Local (desktop on this network) is the default: only an explicit
+  /// choice of the cloud sign-in turns it off. Installs from before this
+  /// default that already hold a cloud session ([hasCloudSession]) and
+  /// never stored a mode stay on the cloud.
+  Future<bool> isLocalMode({bool hasCloudSession = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_kMode) == 'local';
+    final mode = prefs.getString(_kMode);
+    if (mode == null) return !hasCloudSession;
+    return mode == 'local';
   }
 
   Future<void> setLocalMode(bool local) async {

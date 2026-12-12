@@ -79,9 +79,11 @@ class AuthProvider extends ChangeNotifier {
   Future<void> initialize() async {
     await _backend.initialize();
 
-    // Last used: the desktop on the local network. Reconnect automatically
-    // when it's reachable; otherwise show the desktop picker.
-    if (await _localService.isLocalMode()) {
+    // Default (and last used): the desktop on the local network. Reconnect
+    // automatically when it's reachable; otherwise show the desktop picker,
+    // which offers the cloud sign-in at the bottom.
+    if (await _localService.isLocalMode(
+        hasCloudSession: _backend.currentToken != null)) {
       final saved = await _localService.savedServer();
       if (saved != null) {
         _connectingTo = saved.name;

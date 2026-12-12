@@ -1036,6 +1036,73 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  Divider(height: 1, color: AppColors.gray200),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      _iconBox(
+                        Icons.grid_view_rounded,
+                        AppColors.primary,
+                        AppColors.primarySoft.withOpacity(0.7),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Table card size',
+                              style: TextStyle(
+                                fontSize: 14.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.dark,
+                              ),
+                            ),
+                            Text(
+                              'Smaller cards fit more tables on screen; larger ones are easier to tap.',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.gray500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      _buildModeCard(
+                        label: 'Small',
+                        icon: Icons.apps_rounded,
+                        isSelected: themeProvider.tableCardSize == -1,
+                        onTap: () => themeProvider.setTableCardSize(-1),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildModeCard(
+                        label: 'Medium',
+                        icon: Icons.grid_view_rounded,
+                        isSelected: themeProvider.tableCardSize == 0,
+                        onTap: () => themeProvider.setTableCardSize(0),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildModeCard(
+                        label: 'Large',
+                        icon: Icons.view_module_rounded,
+                        isSelected: themeProvider.tableCardSize == 1,
+                        onTap: () => themeProvider.setTableCardSize(1),
+                      ),
+                      const SizedBox(width: 8),
+                      _buildModeCard(
+                        label: 'XL',
+                        icon: Icons.crop_square_rounded,
+                        isSelected: themeProvider.tableCardSize == 2,
+                        onTap: () => themeProvider.setTableCardSize(2),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ),

@@ -394,44 +394,46 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
       appBar: const AppHeader(
         title: 'Parcel Order',
       ),
-      body: Stack(
-        children: [
-          // Menu Items Section
-          Positioned.fill(
-            child: _buildItemsSection(categories, items),
-          ),
-
-          // Glassmorphic Backdrop Blur
-          if (_showSummary)
+      body: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            // Menu Items Section
             Positioned.fill(
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _showSummary = false;
-                  });
-                },
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0.0, end: 1.0),
-                  duration: const Duration(milliseconds: 250),
-                  builder: (context, value, child) {
-                    return Container(
-                      color: Colors.black.withOpacity(0.3 * value),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(
-                          sigmaX: 5.0 * value,
-                          sigmaY: 5.0 * value,
-                        ),
-                        child: const SizedBox.expand(),
-                      ),
-                    );
-                  },
-                ),
-              ),
+              child: _buildItemsSection(categories, items),
             ),
 
-          // Sliding collapsible summary panel
-          _buildSlidingSummaryPanel(isTablet),
-        ],
+            // Glassmorphic Backdrop Blur
+            if (_showSummary)
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _showSummary = false;
+                    });
+                  },
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 250),
+                    builder: (context, value, child) {
+                      return Container(
+                        color: Colors.black.withOpacity(0.3 * value),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: 5.0 * value,
+                            sigmaY: 5.0 * value,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+
+            // Sliding collapsible summary panel
+            _buildSlidingSummaryPanel(isTablet, constraints.maxHeight),
+          ],
+        ),
       ),
       bottomNavigationBar: _buildBottomNavigationBar(),
     );
@@ -710,81 +712,98 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 10.0),
           child: Row(
             children: [
-              // Cart icon with count badge
-              Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySoft.withOpacity(0.6),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.shopping_cart_outlined,
-                      color: AppColors.primary,
-                      size: 22,
-                    ),
-                  ),
-                  Positioned(
-                    right: -4,
-                    top: -4,
-                    child: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: const BoxDecoration(
-                        color: AppColors.danger,
-                        shape: BoxShape.circle,
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 18,
-                        minHeight: 18,
-                      ),
-                      child: Center(
-                        child: Text(
-                          '$count',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
+              // Cart icon + total — tapping toggles the cart summary panel.
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => setState(() => _showSummary = !_showSummary),
+                  child: Row(
+                    children: [
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: AppColors.primarySoft.withOpacity(0.6),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Icon(
+                              Icons.shopping_bag_outlined,
+                              color: AppColors.primary,
+                              size: 22,
+                            ),
                           ),
+                          Positioned(
+                            right: -4,
+                            top: -4,
+                            child: Container(
+                              padding: const EdgeInsets.all(4),
+                              decoration: const BoxDecoration(
+                                color: AppColors.danger,
+                                shape: BoxShape.circle,
+                              ),
+                              constraints: const BoxConstraints(
+                                minWidth: 18,
+                                minHeight: 18,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '$count',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 9,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Total ($count ${count == 1 ? 'item' : 'items'})',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.gray600,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '₹${_total.toStringAsFixed(2)}',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.dark,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
+                      AnimatedRotation(
+                        turns: _showSummary ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 250),
+                        child: Icon(
+                          Icons.keyboard_arrow_up_rounded,
+                          size: 22,
+                          color: AppColors.gray500,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Total ($count ${count == 1 ? 'item' : 'items'})',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.gray600,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '₹${_total.toStringAsFixed(2)}',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.dark,
-                      ),
-                    ),
-                  ],
                 ),
               ),
               const SizedBox(width: 12),
               ElevatedButton(
-                onPressed: () {
-                  setState(() => _showSummary = true);
-                },
+                onPressed: _isSaving ? null : _showCustomerDetailsDialog,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   foregroundColor: Colors.white,
@@ -795,20 +814,29 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
                   ),
                   elevation: 0,
                 ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Review Order',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
+                child: _isSaving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'Create Order',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          SizedBox(width: 4),
+                          Icon(Icons.arrow_forward, size: 18),
+                        ],
                       ),
-                    ),
-                    SizedBox(width: 4),
-                    Icon(Icons.chevron_right, size: 18),
-                  ],
-                ),
               ),
             ],
           ),
@@ -817,7 +845,7 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
     );
   }
 
-  Widget _buildSlidingSummaryPanel(bool isWideScreen) {
+  Widget _buildSlidingSummaryPanel(bool isWideScreen, double bodyHeight) {
     if (isWideScreen) {
       // Right slide-in sidebar panel for tablets and desktops
       return AnimatedPositioned(
@@ -847,8 +875,8 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
         curve: Curves.easeInOutCubic,
         left: 0,
         right: 0,
-        bottom: _showSummary ? 0 : -MediaQuery.of(context).size.height,
-        height: MediaQuery.of(context).size.height * 0.75,
+        bottom: _showSummary ? 0 : -bodyHeight,
+        height: bodyHeight * 0.85,
         child: Card(
           margin: EdgeInsets.zero,
           elevation: 16,
@@ -1044,7 +1072,7 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
                   ),
           ),
 
-          // Order Summary card + CTA
+          // Order Summary card
           Container(
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             padding: const EdgeInsets.all(16),
@@ -1052,136 +1080,92 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
               color: AppColors.gray100,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft.withOpacity(0.7),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.receipt_long,
-                          size: 16,
-                          color: AppColors.primary,
-                        ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft.withOpacity(0.7),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Order Summary',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.dark,
-                        ),
+                      child: Icon(
+                        Icons.receipt_long,
+                        size: 16,
+                        color: AppColors.primary,
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _summaryRow(
-                      'Subtotal ($count ${count == 1 ? 'item' : 'items'})',
-                      _subtotal),
-                  const SizedBox(height: 8),
-                  if (_chargesTax && _pricesIncludeTax)
-                    _summaryRow('Incl. GST', _includedTax)
-                  else if (_chargesTax)
-                    _summaryRow('Tax', _taxAmount),
-                  if (!_isPosSource) ...[
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(Icons.info_outline,
-                            size: 13, color: AppColors.gray500),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            'GST paid by platform (Sec 9(5)) — no GST charged',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.gray500,
-                            ),
-                          ),
-                        ),
-                      ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Order Summary',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.dark,
+                      ),
+                    ),
                   ],
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(height: 1, color: AppColors.gray200),
-                  ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Total',
-                        style: TextStyle(
-                          fontSize: 17,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.dark,
-                        ),
-                      ),
-                      Text(
-                        '₹${_total.toStringAsFixed(2)}',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _isSaving ? null : _showCustomerDetailsDialog,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        elevation: 0,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_isSaving)
-                            const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          else ...[
-                            const Icon(Icons.shopping_bag_outlined, size: 20),
-                            const SizedBox(width: 8),
-                            const Text(
-                              'Create Parcel Order',
-                              style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.arrow_forward, size: 18),
-                          ],
-                        ],
-                      ),
-                    ),
+                ),
+                const SizedBox(height: 14),
+                _summaryRow(
+                    'Subtotal ($count ${count == 1 ? 'item' : 'items'})',
+                    _subtotal),
+                if (_chargesTax) ...[
+                  const SizedBox(height: 8),
+                  _summaryRow(
+                    _pricesIncludeTax ? 'Incl. GST' : 'Tax',
+                    _pricesIncludeTax ? _includedTax : _taxAmount,
                   ),
                 ],
-              ),
+                if (_taxOn && !_isPosSource) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline,
+                          size: 13, color: AppColors.gray500),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'GST paid by platform (Sec 9(5)) — no GST charged',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.gray500,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, color: AppColors.gray200),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Total',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.dark,
+                      ),
+                    ),
+                    Text(
+                      '₹${_total.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ],
@@ -1294,56 +1278,51 @@ class _ParcelOrderScreenState extends State<ParcelOrderScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          Column(
+          Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  GestureDetector(
-                    onTap:
-                        _isSaving ? null : () => _removeItem(orderItem.itemId),
-                    child: Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: AppColors.gray200,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.remove,
-                        size: 15,
-                        color: AppColors.gray700,
-                      ),
-                    ),
+              GestureDetector(
+                onTap: _isSaving ? null : () => _removeItem(orderItem.itemId),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: AppColors.gray200,
+                    shape: BoxShape.circle,
                   ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 9),
-                    child: Text(
-                      '${orderItem.quantity}',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.dark,
-                      ),
-                    ),
+                  child: Icon(
+                    Icons.remove,
+                    size: 15,
+                    color: AppColors.gray700,
                   ),
-                  GestureDetector(
-                    onTap: _isSaving ? null : () => _addItem(orderItem.item),
-                    child: Container(
-                      width: 26,
-                      height: 26,
-                      decoration: BoxDecoration(
-                        color: AppColors.primary,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.add,
-                        size: 15,
-                        color: Colors.white,
-                      ),
-                    ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 9),
+                child: Text(
+                  '${orderItem.quantity}',
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.dark,
                   ),
-                ],
+                ),
+              ),
+              GestureDetector(
+                onTap: _isSaving ? null : () => _addItem(orderItem.item),
+                child: Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.add,
+                    size: 15,
+                    color: Colors.white,
+                  ),
+                ),
               ),
             ],
           ),

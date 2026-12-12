@@ -392,44 +392,46 @@ class _OrderScreenState extends State<OrderScreen> {
           ),
         ],
       ),
-      body: Stack(
-        children: [
-          // 1. Menu Items Section (Base layer takes full screen)
-          Positioned.fill(
-            child: _buildItemsSection(categories, items, categoryNames),
-          ),
-
-          // 2. Glassmorphic Backdrop Blur (Overlay when collapsible summary is open)
-          if (_showSummary)
+      body: LayoutBuilder(
+        builder: (context, constraints) => Stack(
+          children: [
+            // 1. Menu Items Section (Base layer takes full screen)
             Positioned.fill(
-              child: GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _showSummary = false;
-                  });
-                },
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween<double>(begin: 0.0, end: 1.0),
-                  duration: const Duration(milliseconds: 250),
-                  builder: (context, value, child) {
-                    return Container(
-                      color: Colors.black.withOpacity(0.3 * value),
-                      child: BackdropFilter(
-                        filter: ImageFilter.blur(
-                          sigmaX: 5.0 * value,
-                          sigmaY: 5.0 * value,
-                        ),
-                        child: const SizedBox.expand(),
-                      ),
-                    );
-                  },
-                ),
-              ),
+              child: _buildItemsSection(categories, items, categoryNames),
             ),
 
-          // 3. Sliding collapsible summary panel
-          _buildSlidingSummaryPanel(isTablet),
-        ],
+            // 2. Glassmorphic Backdrop Blur (Overlay when collapsible summary is open)
+            if (_showSummary)
+              Positioned.fill(
+                child: GestureDetector(
+                  onTap: () {
+                    setState(() {
+                      _showSummary = false;
+                    });
+                  },
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween<double>(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 250),
+                    builder: (context, value, child) {
+                      return Container(
+                        color: Colors.black.withOpacity(0.3 * value),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(
+                            sigmaX: 5.0 * value,
+                            sigmaY: 5.0 * value,
+                          ),
+                          child: const SizedBox.expand(),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+
+            // 3. Sliding collapsible summary panel
+            _buildSlidingSummaryPanel(isTablet, constraints.maxHeight),
+          ],
+        ),
       ),
       bottomNavigationBar: _buildBottomNavigationBar(),
     );
@@ -532,10 +534,14 @@ class _OrderScreenState extends State<OrderScreen> {
                           ],
                         ),
                       ),
-                      Icon(
-                        Icons.keyboard_arrow_up_rounded,
-                        size: 20,
-                        color: AppColors.gray500,
+                      AnimatedRotation(
+                        turns: _showSummary ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 250),
+                        child: Icon(
+                          Icons.keyboard_arrow_up_rounded,
+                          size: 22,
+                          color: AppColors.gray500,
+                        ),
                       ),
                     ],
                   ),
@@ -585,7 +591,7 @@ class _OrderScreenState extends State<OrderScreen> {
     );
   }
 
-  Widget _buildSlidingSummaryPanel(bool isWideScreen) {
+  Widget _buildSlidingSummaryPanel(bool isWideScreen, double bodyHeight) {
     if (isWideScreen) {
       // Right slide-in sidebar panel for tablets and desktops
       return AnimatedPositioned(
@@ -615,8 +621,8 @@ class _OrderScreenState extends State<OrderScreen> {
         curve: Curves.easeInOutCubic,
         left: 0,
         right: 0,
-        bottom: _showSummary ? 0 : -MediaQuery.of(context).size.height,
-        height: MediaQuery.of(context).size.height * 0.75,
+        bottom: _showSummary ? 0 : -bodyHeight,
+        height: bodyHeight * 0.85,
         child: Card(
           margin: EdgeInsets.zero,
           elevation: 16,
@@ -1208,7 +1214,7 @@ class _OrderScreenState extends State<OrderScreen> {
                   ),
           ),
 
-          // Order Summary card + CTA
+          // Order Summary card
           Container(
             margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
             padding: const EdgeInsets.all(16),
@@ -1216,143 +1222,97 @@ class _OrderScreenState extends State<OrderScreen> {
               color: AppColors.gray100,
               borderRadius: BorderRadius.circular(20),
             ),
-            child: SafeArea(
-              top: false,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primarySoft.withOpacity(0.7),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.receipt_long,
+                        size: 16,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(
+                      'Order Summary',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.dark,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                _buildTotalRow(
+                    'Subtotal ($count ${count == 1 ? 'item' : 'items'})',
+                    _subtotal),
+                if (_chargesTax) ...[
+                  const SizedBox(height: 8),
+                  _buildTotalRow(
+                    _pricesIncludeTax ? 'Incl. GST' : 'Tax',
+                    _pricesIncludeTax ? _includedTax : _taxAmount,
+                  ),
+                ],
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Divider(height: 1, color: AppColors.gray200),
+                ),
+                _buildTotalRow('Total', _total, isBold: true),
+                if (widget.order != null && !widget.isNewOrder) ...[
+                  const SizedBox(height: 10),
                   Row(
                     children: [
-                      Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: AppColors.primarySoft.withOpacity(0.7),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Icon(
-                          Icons.receipt_long,
-                          size: 16,
-                          color: AppColors.primary,
+                      Expanded(
+                        child: _drawerAction(
+                          icon: Icons.swap_horiz_rounded,
+                          color: AppColors.info,
+                          label: 'Move Table',
+                          onTap: () async {
+                            final moved = await showMoveTableDialog(
+                                context, widget.order!, data.tables, data);
+                            if (moved && mounted) Navigator.pop(context);
+                          },
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Order Summary',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.dark,
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _drawerAction(
+                          icon: Icons.merge_type,
+                          color: AppColors.warning,
+                          label: 'Merge Bill',
+                          onTap: () async {
+                            final merged = await showMergeBillDialog(
+                                context, widget.order!, data.tables, data);
+                            if (merged && mounted) Navigator.pop(context);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _drawerAction(
+                          icon: Icons.close_rounded,
+                          color: AppColors.danger,
+                          label: 'Cancel Order',
+                          onTap: () async {
+                            final cancelled = await cancelOrderFlow(
+                                context, widget.order!, data);
+                            if (cancelled && mounted) Navigator.pop(context);
+                          },
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 14),
-                  _buildTotalRow(
-                      'Subtotal ($count ${count == 1 ? 'item' : 'items'})',
-                      _subtotal),
-                  const SizedBox(height: 8),
-                  if (_chargesTax && _pricesIncludeTax)
-                    _buildTotalRow('Incl. GST', _includedTax)
-                  else if (_chargesTax)
-                    _buildTotalRow('Tax', _taxAmount),
-                  Padding(
-                    padding: EdgeInsets.symmetric(vertical: 12),
-                    child: Divider(height: 1, color: AppColors.gray200),
-                  ),
-                  _buildTotalRow('Total', _total, isBold: true),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _isSaving ? null : _saveOrder,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        elevation: 0,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          if (_isSaving)
-                            const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          else ...[
-                            const Icon(Icons.shopping_bag_outlined, size: 20),
-                            const SizedBox(width: 8),
-                            Text(
-                              widget.isNewOrder
-                                  ? 'Create Order'
-                                  : 'Update Order',
-                              style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(Icons.arrow_forward, size: 18),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  if (widget.order != null && !widget.isNewOrder) ...[
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _drawerAction(
-                            icon: Icons.swap_horiz_rounded,
-                            color: AppColors.info,
-                            label: 'Move Table',
-                            onTap: () async {
-                              final moved = await showMoveTableDialog(
-                                  context, widget.order!, data.tables, data);
-                              if (moved && mounted) Navigator.pop(context);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _drawerAction(
-                            icon: Icons.merge_type,
-                            color: AppColors.warning,
-                            label: 'Merge Bill',
-                            onTap: () async {
-                              final merged = await showMergeBillDialog(
-                                  context, widget.order!, data.tables, data);
-                              if (merged && mounted) Navigator.pop(context);
-                            },
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _drawerAction(
-                            icon: Icons.close_rounded,
-                            color: AppColors.danger,
-                            label: 'Cancel Order',
-                            onTap: () async {
-                              final cancelled = await cancelOrderFlow(
-                                  context, widget.order!, data);
-                              if (cancelled && mounted) Navigator.pop(context);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
                 ],
-              ),
+              ],
             ),
           ),
         ],
