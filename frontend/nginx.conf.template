@@ -9,11 +9,24 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # Gzip compression
+    server_tokens off;
+
+    # Serve the .gz files pre-built in the Docker image; fall back to
+    # on-the-fly compression for anything without one.
+    gzip_static on;
     gzip on;
     gzip_vary on;
+    gzip_comp_level 6;
     gzip_min_length 1024;
-    gzip_types text/plain text/css text/xml text/javascript application/javascript application/xml+rss application/json;
+    gzip_proxied any;
+    gzip_types text/plain text/css text/xml text/javascript application/javascript application/xml+rss application/json image/svg+xml;
+
+    # Container health check (see HEALTHCHECK in the Dockerfile)
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
 
     # Backend API — REST endpoints and the WebSocket at /api/ws/*.
     # ${BACKEND_URL} is substituted by the nginx entrypoint at container start.
@@ -32,14 +45,25 @@ server {
         proxy_send_timeout 3600s;
     }
 
-    # Cache static assets
-    location ~* \.(js|css|png|jpg|jpeg|gif|ico|svg|woff2?)$ {
-        expires 1y;
-        add_header Cache-Control "public, immutable";
+    # Vite's hashed bundles: the file name changes whenever the content
+    # does, so they can be cached forever.
+    location /assets/ {
+        access_log off;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
     }
 
-    # SPA fallback
+    # Other static files (logo, favicon, ...) keep their names across
+    # releases: cache briefly so updates still reach browsers.
+    location ~* \.(png|jpg|jpeg|gif|ico|svg|webp|woff2?)$ {
+        add_header Cache-Control "public, max-age=86400";
+        try_files $uri =404;
+    }
+
+    # SPA fallback. index.html is always revalidated so a new deploy is
+    # picked up on the next load.
     location / {
+        add_header Cache-Control "no-cache";
         try_files $uri $uri/ /index.html;
     }
 }

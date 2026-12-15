@@ -1,9 +1,29 @@
+# Dependencies and build output (rebuilt inside the image)
 node_modules
 dist
-src-tauri
-release
 build
+release
+
+# Native desktop app — not part of the web build (tens of GB)
+src-tauri
+
+# Local env files; build-time values come in through --build-arg
 .env
 .env.*
+
+# Tooling and caches
+*.tsbuildinfo
+.vite
+.eslintcache
+coverage
+*.log
+.DS_Store
+.vscode
+.idea
+.git
+.gitignore
+
+# Docker files themselves
 Dockerfile
+Dockerfile.*
 .dockerignore
