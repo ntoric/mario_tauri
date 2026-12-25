@@ -19,7 +19,7 @@ import notify from '../utils/toast';
 import { Empty } from './gr';
 import type { OrderItem, Item } from '../types';
 
-const OrderPage: React.FC = () => {
+const OrderPageContent: React.FC = () => {
   const { tableId } = useParams<{ tableId: string }>();
   const navigate = useNavigate();
   const { setHeaderContent } = usePageHeader();
@@ -128,20 +128,6 @@ const OrderPage: React.FC = () => {
   useEffect(() => {
     console.log('[BUTTON STATE] orderItems:', orderItems.length, 'isSubmitting:', isSubmitting, 'isPrinting:', isPrinting);
   }, [orderItems.length, isSubmitting, isPrinting]);
-
-  if (!table) {
-    return (
-      <Empty
-        icon={<Search />}
-        title="Table not found"
-        action={
-          <button className="gr-btn gr-btn--secondary" onClick={() => navigate('/')}>
-            Back to Tables
-          </button>
-        }
-      />
-    );
-  }
 
   // IDs of disabled categories — items belonging to these are hidden from ordering.
   const disabledCategoryIds = new Set(
@@ -1027,6 +1013,36 @@ const OrderPage: React.FC = () => {
       />
     </div>
   );
+};
+
+// The table is resolved here, before OrderPageContent mounts: returning early
+// inside it skipped hooks, which crashed the page when tables loaded late
+// (e.g. reloading the app on an order).
+const OrderPage: React.FC = () => {
+  const { tableId } = useParams<{ tableId: string }>();
+  const navigate = useNavigate();
+  const tableExists = useDataStore(s => s.tables.some(t => t.id === tableId));
+  const fetchTables = useDataStore(s => s.fetchTables);
+
+  useEffect(() => {
+    if (!tableExists) fetchTables();
+  }, [tableExists, fetchTables]);
+
+  if (!tableExists) {
+    return (
+      <Empty
+        icon={<Search />}
+        title="Table not found"
+        action={
+          <button className="gr-btn gr-btn--secondary" onClick={() => navigate('/')}>
+            Back to Tables
+          </button>
+        }
+      />
+    );
+  }
+
+  return <OrderPageContent />;
 };
 
 export default OrderPage;

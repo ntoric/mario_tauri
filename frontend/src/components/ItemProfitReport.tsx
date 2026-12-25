@@ -625,7 +625,7 @@ const ItemProfitReportPage: React.FC = () => {
             <ShoppingBag size={18} style={{ marginRight: '0.5rem', verticalAlign: 'middle' }} />
             Sales-Based Profit by Item
           </span>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <div className="search-input-wrapper">
               <Search size={16} className="search-icon" />
               <input
@@ -713,7 +713,7 @@ const ItemProfitReportPage: React.FC = () => {
             <Package size={18} style={{ marginRight: '0.5rem', verticalAlign: 'middle' }} />
             Menu Item Profit Breakdown
           </span>
-          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <div className="search-input-wrapper">
               <Search size={16} className="search-icon" />
               <input

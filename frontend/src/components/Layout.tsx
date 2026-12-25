@@ -12,6 +12,7 @@ import SyncStatusIndicator from './SyncStatusIndicator';
 import MobileConnectButton from './MobileConnectButton';
 import { PageHeaderProvider, usePageHeader } from '../contexts/PageHeaderContext';
 import { ThemeProvider, useTheme } from '../contexts/ThemeContext';
+import { useHorizontalScroll } from '../hooks/useHorizontalScroll';
 import { Ic, MarioLogo, IconBtn, Dropdown, MenuItem, MenuSep, Avatar, Seg } from './gr';
 
 // Isolated so the 1s tick only re-renders the clock, not the whole layout tree.
@@ -72,6 +73,11 @@ const LayoutContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const isInventoryPath = location.pathname === '/inventory';
+  // Settings and Support share a path and differ only by ?tab=, which NavLink
+  // ignores, so both used to light up together.
+  const onSettings = location.pathname === '/business-settings';
+  const onSupportTab = onSettings && new URLSearchParams(location.search).get('tab') === 'support';
+  const railRef = useHorizontalScroll<HTMLElement>(location.pathname + location.search, '.is-active');
   const [showChangePassword, setShowChangePassword] = useState(false);
   const sidebarStyle = useAppearanceStore((s) => s.sidebarStyle);
   const sidebarLocked = useAppearanceStore((s) => s.sidebarLocked);
@@ -171,7 +177,7 @@ const LayoutContent: React.FC = () => {
           )}
         </span>
 
-        <nav className="gr-sidebar__nav">
+        <nav className="gr-sidebar__nav" ref={railRef}>
           {mainItems.map((it) => <RailLink key={it.to} {...it} />)}
           <span className="gr-sidebar__sep" />
           {moneyItems.map((it) => (
@@ -180,7 +186,17 @@ const LayoutContent: React.FC = () => {
           {adminItems.length > 0 && <span className="gr-sidebar__sep" />}
           {adminItems.map((it) => <RailLink key={it.to} {...it} />)}
           <span className="gr-sidebar__sep" />
-          {settingsItems.map((it) => <RailLink key={it.to} {...it} />)}
+          {settingsItems.map((it) => (
+            <RailLink
+              key={it.to}
+              {...it}
+              activeOverride={
+                it.to === '/business-settings' ? onSettings && !onSupportTab
+                  : it.to === '/business-settings?tab=support' ? onSupportTab
+                    : undefined
+              }
+            />
+          ))}
         </nav>
 
         <button

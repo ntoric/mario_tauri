@@ -611,7 +611,7 @@ const ItemModal: React.FC = () => {
           </button>
         </div>
 
-        <div className="inv-tabs" style={{ margin: '0.9rem 1rem 0' }}>
+        <div className="inv-tabs">
           <button
             type="button"
             className={`inv-tab ${itemModalTab === 'details' ? 'active' : ''}`}

@@ -7,6 +7,7 @@ import { usePageHeader } from '../contexts/PageHeaderContext';
 import { api } from '../services/api';
 import { printerService } from '../services/printer';
 import { getDeviceId } from '../utils/deviceId';
+import { useHorizontalScroll } from '../hooks/useHorizontalScroll';
 import SoftwareUpdates from './SoftwareUpdates';
 import MobileDevices from './MobileDevices';
 import StoreSupport from './StoreSupport';
@@ -20,6 +21,13 @@ interface PrinterDevice {
   product_id?: string;
   address?: string;
 }
+
+// Own component so the scroll hook mounts together with the tabs (the page
+// first renders a "pick a store" state without them).
+const SettingsTabs: React.FC<{ activeTab: string; children: React.ReactNode }> = ({ activeTab, children }) => {
+  const ref = useHorizontalScroll<HTMLDivElement>(activeTab, '.tab.active');
+  return <div className="gr-tabs tabs-scroll" ref={ref}>{children}</div>;
+};
 
 const BusinessSettings: React.FC = () => {
   const { currentStoreId, user, ensureStoreSelected } = useAuthStore();
@@ -49,6 +57,8 @@ const BusinessSettings: React.FC = () => {
       setActiveTab('support');
     } else if (tab === 'mobile') {
       setActiveTab('mobile');
+    } else {
+      setActiveTab('general');
     }
   }, [location.search]);
   const [isSaving, setIsSaving] = useState(false);
@@ -374,7 +384,7 @@ const BusinessSettings: React.FC = () => {
 
   return (
     <div className="dev-settings-page">
-      <div className="gr-tabs">
+      <SettingsTabs activeTab={activeTab}>
         <button
           className={`tab ${activeTab === 'general' ? 'active' : ''}`}
           onClick={() => setActiveTab('general')}
@@ -417,7 +427,7 @@ const BusinessSettings: React.FC = () => {
           <LifeBuoy size={18} />
           Support
         </button>
-      </div>
+      </SettingsTabs>
 
       {activeTab === 'general' && (
         <div className="gr-card">

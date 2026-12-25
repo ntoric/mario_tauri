@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
+  ArrowLeft,
   Inbox,
   Clock,
   CheckCircle2,
@@ -216,12 +217,12 @@ export const SupportTickets: React.FC = () => {
       </div>
 
       {/* Two Column Layout: Master Inbox (Left) + Detail/Workflow (Right) */}
-      <div className="admin-support-layout">
+      <div className={`admin-support-layout${selectedTicketId && ticketDetail ? ' has-selection' : ''}`}>
         {/* Left Column: Tickets Inbox */}
         <div className="gr-card admin-inbox-card">
-          <div className="gr-card__head" style={{ padding: '0.75rem 1rem' }}>
-            <span className="gr-h3" style={{ fontSize: '0.9rem' }}>
-              <Inbox size={16} style={{ marginRight: '0.4rem', verticalAlign: 'middle' }} />
+          <div className="gr-card__head">
+            <span className="gr-h3 admin-inbox-title">
+              <Inbox size={16} />
               Tickets Inbox ({filteredTickets.length})
             </span>
           </div>
@@ -289,6 +290,16 @@ export const SupportTickets: React.FC = () => {
         <div className="gr-card admin-detail-card">
           {selectedTicketId && ticketDetail ? (
             <>
+              {/* Narrow windows show the inbox or the conversation, not both */}
+              <button
+                type="button"
+                className="gr-btn gr-btn--secondary gr-btn--sm admin-back-btn"
+                onClick={() => { setSelectedTicketId(null); setTicketDetail(null); }}
+              >
+                <ArrowLeft size={14} />
+                Back to inbox
+              </button>
+
               {/* Header with Store Details & Workflow Status Dropdown */}
               <div className="gr-card__head admin-detail-header">
                 <div className="detail-header-left">
@@ -304,16 +315,14 @@ export const SupportTickets: React.FC = () => {
                     </span>
                     {ticketDetail.ticket.storePhone && (
                       <>
-                        <span className="dot-sep">•</span>
-                        <span>
+                        <span className="detail-meta-item">
                           <Phone size={12} /> {ticketDetail.ticket.storePhone}
                         </span>
                       </>
                     )}
                     {ticketDetail.ticket.storeLocation && (
                       <>
-                        <span className="dot-sep">•</span>
-                        <span>
+                        <span className="detail-meta-item">
                           <MapPin size={12} /> {ticketDetail.ticket.storeLocation}
                         </span>
                       </>
@@ -350,7 +359,7 @@ export const SupportTickets: React.FC = () => {
                     </span>
                   </div>
                   <div className="requester-right">
-                    <span className="category-tag-sm">
+                    <span className="ticket-category-chip-sm">
                       {CATEGORY_LABELS[ticketDetail.ticket.category] || ticketDetail.ticket.category}
                     </span>
                     <span className={`priority-badge ${PRIORITY_BADGES[ticketDetail.ticket.priority] || ''}`}>
@@ -405,7 +414,7 @@ export const SupportTickets: React.FC = () => {
                     onChange={(e) => setReplyText(e.target.value)}
                     disabled={isSendingReply}
                   />
-                  <div className="reply-actions" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <div className="reply-actions">
                     <div className="reply-hint">
                       The store user will see your response in their Business Settings → Support tab.
                     </div>
@@ -425,7 +434,7 @@ export const SupportTickets: React.FC = () => {
             <Empty
               icon={<LifeBuoy />}
               title="Select a ticket to view conversation"
-              text="Choose a support request from the inbox on the left to see store details, update workflow status, and reply."
+              text="Choose a support request from the inbox to see store details, update workflow status, and reply."
             />
           )}
         </div>

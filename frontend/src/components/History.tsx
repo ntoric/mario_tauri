@@ -666,7 +666,8 @@ const History: React.FC = () => {
                       </span>
                     </td>
                     <td style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>{formatDate(order.createdAt)}</td>
-                    <td style={{ display: 'flex', gap: '0.25rem', justifyContent: 'flex-end' }}>
+                    <td className="text-right">
+                      <div className="inv-actions">
                       <button
                         className="gr-iconbtn gr-iconbtn--sm"
                         onClick={() => setViewingOrder(order)}
@@ -710,6 +711,7 @@ const History: React.FC = () => {
                           <Ban size={14} />
                         </button>
                       )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -731,7 +733,7 @@ const History: React.FC = () => {
       {/* View Order Modal */}
       {viewingOrder && (
         <div className="gr-modal-live is-open" onClick={() => setViewingOrder(null)}>
-          <div className="gr-modal" onClick={e => e.stopPropagation()}>
+          <div className="gr-modal gr-modal--actions" onClick={e => e.stopPropagation()}>
             <div className="gr-modal__head">
               <h2>
                 {isParcel(viewingOrder) ? (
@@ -802,8 +804,8 @@ const History: React.FC = () => {
                 </div>
               </div>
             </div>
-            <div className="gr-modal__foot" style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-              <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <div className="gr-modal__foot gr-modal__foot--split">
+              <div className="gr-modal__foot-actions">
                 {viewingOrder.status !== 'merged' && (
                   <>
                     <button
@@ -841,7 +843,7 @@ const History: React.FC = () => {
       {/* View Bill Modal */}
       {viewingBill && (
         <div className="gr-modal-live is-open" onClick={() => setViewingBill(null)}>
-          <div className="gr-modal" onClick={e => e.stopPropagation()} style={{ maxWidth: '480px' }}>
+          <div className="gr-modal gr-modal--actions" onClick={e => e.stopPropagation()}>
             <div className="gr-modal__head">
               <h2>
                 {isParcel(viewingBill) ? (
@@ -1018,7 +1020,7 @@ const History: React.FC = () => {
                       <p>Order #{viewingBill.id.slice(-6).toUpperCase()}</p>
                       <p>{formatDate(viewingBill.createdAt)}</p>
                       {taxEnabled && (
-                        <p style={{ fontSize: '0.8rem', color: 'var(--warning-dark, var(--primary-strong))', marginTop: '0.35rem' }}>
+                        <p className="bill-note">
                           Order summary — no GST invoice found for this order
                         </p>
                       )}
@@ -1076,8 +1078,8 @@ const History: React.FC = () => {
                 </div>
               </div>
             </div>
-            <div className="gr-modal__foot" style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-              <div style={{ display: 'flex', gap: '0.75rem' }}>
+            <div className="gr-modal__foot gr-modal__foot--split">
+              <div className="gr-modal__foot-actions">
                 <button
                   className="gr-btn gr-btn--primary"
                   onClick={() => handlePrintBill(viewingBill)}

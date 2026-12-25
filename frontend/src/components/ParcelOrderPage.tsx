@@ -385,26 +385,29 @@ const ParcelOrderPage: React.FC = () => {
 
         {/* Right Sidebar - Customer + Cart (Petpooja style) */}
         <div className="order-page-right">
-          <h3>Parcel Order</h3>
-          <div className="gr-field" style={{ marginBottom: '0.6rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--gray-500)' }}>Name <span style={{ color: 'var(--gray-400)' }}>(optional)</span></label>
-            <input
-              type="text"
-              value={customerName}
-              onChange={e => setCustomerName(e.target.value)}
-              placeholder="e.g. John Doe"
-              style={{ padding: '0.5rem', fontSize: '0.9rem' }}
-            />
-          </div>
-          <div className="gr-field" style={{ marginBottom: '0.75rem' }}>
-            <label style={{ fontSize: '0.8rem', color: 'var(--gray-500)' }}>Mobile <span style={{ color: 'var(--gray-400)' }}>(optional)</span></label>
-            <input
-              type="text"
-              value={customerMobile}
-              onChange={e => setCustomerMobile(e.target.value)}
-              placeholder="e.g. 9876543210"
-              style={{ padding: '0.5rem', fontSize: '0.9rem' }}
-            />
+          <div className="parcel-customer">
+            <div className="gr-field">
+              <label htmlFor="parcel-name">Name (optional)</label>
+              <input
+                id="parcel-name"
+                className="gr-input"
+                type="text"
+                value={customerName}
+                onChange={e => setCustomerName(e.target.value)}
+                placeholder="e.g. John Doe"
+              />
+            </div>
+            <div className="gr-field">
+              <label htmlFor="parcel-mobile">Mobile (optional)</label>
+              <input
+                id="parcel-mobile"
+                className="gr-input"
+                type="text"
+                value={customerMobile}
+                onChange={e => setCustomerMobile(e.target.value)}
+                placeholder="e.g. 9876543210"
+              />
+            </div>
           </div>
 
           <div className="order-page-left-header">
