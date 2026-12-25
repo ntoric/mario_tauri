@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/order.dart';
 import '../utils/constants.dart';
+import '../utils/server_clock.dart';
 
 /// A live elapsed-time indicator for an active order.
 ///
 /// Mirrors the web frontend's `OrderTimer` component: it computes the elapsed
-/// duration from [order.createdAt] and ticks every second. The timer is only
+/// duration from [order.createdAt] (by the server's clock, see [ServerClock])
+/// and ticks every second. The timer is only
 /// shown while the order is active; when the order becomes completed or
 /// cancelled the widget stops ticking and renders nothing (or a frozen final
 /// value via [showWhenInactive]).
@@ -90,7 +92,7 @@ class _OrderTimerState extends State<OrderTimer> {
     } else if (widget.order.isCompleted) {
       end = widget.order.updatedAt;
     } else {
-      end = DateTime.now();
+      end = ServerClock.now();
     }
     final delta = end.difference(widget.order.createdAt);
     return delta.isNegative ? Duration.zero : delta;

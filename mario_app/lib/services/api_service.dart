@@ -10,6 +10,7 @@ import '../models/order.dart';
 import '../models/bill.dart';
 import '../models/statistics.dart';
 import '../models/app_update.dart';
+import '../utils/server_clock.dart';
 
 /// Thrown on HTTP 401: the server definitively rejected the session token.
 /// Distinguished from transient failures (timeouts, socket errors, 5xx) so
@@ -55,6 +56,7 @@ class ApiService {
   bool get isLocal => _local;
 
   void useLocal(String baseUrl, String token) {
+    ServerClock.reset();
     _local = true;
     _baseUrl = baseUrl;
     _token = token;
@@ -62,6 +64,7 @@ class ApiService {
 
   /// Back to the cloud API with the stored cloud session (if any).
   Future<void> useCloud() async {
+    ServerClock.reset();
     _local = false;
     _baseUrl = cloudUrl;
     _token = await _secureStorage.read(key: _tokenKey);
@@ -159,6 +162,7 @@ class ApiService {
   }
 
   Future<dynamic> _handleResponse(http.Response response) async {
+    if (_local) ServerClock.sync(response.headers['date']);
     if (response.statusCode >= 200 && response.statusCode < 300) {
       if (response.body.isEmpty) return null;
       return jsonDecode(response.body);
