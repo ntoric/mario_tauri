@@ -141,7 +141,8 @@ fn trim_opt(s: Option<&str>) -> Option<String> {
 fn items_json(conn: &Connection, order_id: &str) -> rusqlite::Result<Vec<Value>> {
     let mut st = conn.prepare(
         "SELECT oi.item_id, oi.quantity, oi.unit_price, oi.tax_percent, COALESCE(oi.notes, ''),
-                i.id, i.name, i.price, COALESCE(i.description, ''), i.category_id, COALESCE(c.name, 'Uncategorised')
+                i.id, i.name, i.price, COALESCE(i.description, ''), i.category_id, COALESCE(c.name, 'Uncategorised'),
+                COALESCE(i.tax_percent, oi.tax_percent, 0), COALESCE(NULLIF(i.tax_category, ''), 'taxable')
          FROM order_items oi
          LEFT JOIN items i ON i.id = oi.item_id
          LEFT JOIN categories c ON c.id = i.category_id
@@ -161,6 +162,9 @@ fn items_json(conn: &Connection, order_id: &str) -> rusqlite::Result<Vec<Value>>
                 "description": r.get::<_, String>(8)?,
                 "categoryId": r.get::<_, Option<String>>(9)?.unwrap_or_default(),
                 "categoryName": r.get::<_, String>(10)?,
+                // The order screens recompute tax from these on every save.
+                "taxPercent": r.get::<_, f64>(11)?,
+                "taxCategory": r.get::<_, String>(12)?,
             }
         }))
     })?;
@@ -790,6 +794,8 @@ mod tests {
         assert_eq!(o["items"][0]["unitPrice"], 100.0, "0 price falls back to nested item price");
         assert_eq!(o["items"][0]["taxPercent"], 5.0);
         assert_eq!(o["items"][1]["item"]["categoryName"], "Drinks");
+        assert_eq!(o["items"][1]["item"]["taxPercent"], 18.0, "item tax rate survives the round trip");
+        assert_eq!(o["items"][1]["item"]["taxCategory"], "taxable");
         let id = o["id"].as_str().unwrap().to_string();
         let u = update_order(&mut c, &id, "u1", &json!({"customerName": " Asha ", "items": [{"itemId": "i1", "quantity": 3, "unitPrice": 100}]})).unwrap();
         assert_eq!((u["customerName"].as_str(), u["items"].as_array().unwrap().len()), (Some("Asha"), 1));

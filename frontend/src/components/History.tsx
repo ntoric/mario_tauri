@@ -262,6 +262,22 @@ const History: React.FC = () => {
   // orders the bill's generated_at is the exact payment timestamp; for the
   // rest, updated_at is stamped at complete/cancel time.
   const billByOrderId = new Map<string, Bill>(bills.map(b => [b.orderId, b]));
+  // The issued bill is authoritative for a billed order: the amounts stored on
+  // the order are only the cart estimate from its last save.
+  const orderTotals = (o: Order) => {
+    const bill = billByOrderId.get(o.id);
+    if (bill) {
+      return {
+        subtotal: bill.taxableValue || (bill.subtotal - (bill.discount || 0)),
+        tax: bill.taxTotal || 0,
+        roundOff: bill.roundOff || 0,
+        total: bill.total,
+      };
+    }
+    const subtotal = o.totalAmount || 0;
+    const tax = o.taxAmount || 0;
+    return { subtotal, tax, roundOff: 0, total: subtotal + tax };
+  };
   const paidAt = (o: Order) =>
     new Date(
       o.status === 'cancelled'
@@ -643,7 +659,7 @@ const History: React.FC = () => {
                       })()}
                     </td>
                     <td>{order.status === 'merged' ? '—' : order.items.length}</td>
-                    <td>{formatCurrency((order.totalAmount || 0) + (order.taxAmount || 0))}</td>
+                    <td>{formatCurrency(orderTotals(order).total)}</td>
                     <td>
                       <span className={getStatusBadgeClass(order.status)}>
                         {order.status}
@@ -766,17 +782,23 @@ const History: React.FC = () => {
               <div className="bill-totals">
                 <div className="bill-total-row">
                   <span>Subtotal</span>
-                  <span>{formatCurrency(viewingOrder.totalAmount)}</span>
+                  <span>{formatCurrency(orderTotals(viewingOrder).subtotal)}</span>
                 </div>
                 {taxEnabled && (
                   <div className="bill-total-row">
                     <span>Tax</span>
-                    <span>{formatCurrency(viewingOrder.taxAmount || 0)}</span>
+                    <span>{formatCurrency(orderTotals(viewingOrder).tax)}</span>
+                  </div>
+                )}
+                {!!orderTotals(viewingOrder).roundOff && (
+                  <div className="bill-total-row">
+                    <span>Round Off</span>
+                    <span>{formatCurrency(orderTotals(viewingOrder).roundOff)}</span>
                   </div>
                 )}
                 <div className="bill-total-row grand-total">
                   <span>Total</span>
-                  <span>{formatCurrency((viewingOrder.totalAmount || 0) + (viewingOrder.taxAmount || 0))}</span>
+                  <span>{formatCurrency(orderTotals(viewingOrder).total)}</span>
                 </div>
               </div>
             </div>
@@ -1017,17 +1039,23 @@ const History: React.FC = () => {
                     <div className="bill-totals">
                       <div className="bill-total-row">
                         <span>Subtotal</span>
-                        <span>{formatCurrency(viewingBill.totalAmount)}</span>
+                        <span>{formatCurrency(orderTotals(viewingBill).subtotal)}</span>
                       </div>
                       {taxEnabled && (
                         <div className="bill-total-row">
                           <span>Tax</span>
-                          <span>{formatCurrency(viewingBill.taxAmount || 0)}</span>
+                          <span>{formatCurrency(orderTotals(viewingBill).tax)}</span>
+                        </div>
+                      )}
+                      {!!orderTotals(viewingBill).roundOff && (
+                        <div className="bill-total-row">
+                          <span>Round Off</span>
+                          <span>{formatCurrency(orderTotals(viewingBill).roundOff)}</span>
                         </div>
                       )}
                       <div className="bill-total-row grand-total">
                         <span>TOTAL</span>
-                        <span>{formatCurrency((viewingBill.totalAmount || 0) + (viewingBill.taxAmount || 0))}</span>
+                        <span>{formatCurrency(orderTotals(viewingBill).total)}</span>
                       </div>
                     </div>
 

@@ -168,6 +168,7 @@ type NestedItem struct {
 	Price        float64 `json:"price"`
 	Description  string  `json:"description"`
 	TaxPercent   float64 `json:"taxPercent,omitempty"`
+	TaxCategory  string  `json:"taxCategory,omitempty"`
 	CategoryID   string  `json:"categoryId,omitempty"`
 	CategoryName string  `json:"categoryName,omitempty"`
 }

@@ -1455,6 +1455,8 @@ func (r *OrderRepository) GetAll(ctx context.Context, storeID string, f OrderFil
 		               'id', i.id,
 		               'name', i.name,
 		               'price', i.price,
+		               'taxPercent', COALESCE(i.tax_percent, oi.tax_percent, 0),
+		               'taxCategory', COALESCE(NULLIF(i.tax_category, ''), 'taxable'),
 		               'description', COALESCE(i.description, ''),
 		               'categoryId', i.category_id,
 		               'categoryName', COALESCE(c.name, 'Uncategorised')
@@ -1581,6 +1583,8 @@ func (r *OrderRepository) GetByID(ctx context.Context, orderID string) (*models.
 		               'id', i.id,
 		               'name', i.name,
 		               'price', i.price,
+		               'taxPercent', COALESCE(i.tax_percent, oi.tax_percent, 0),
+		               'taxCategory', COALESCE(NULLIF(i.tax_category, ''), 'taxable'),
 		               'description', COALESCE(i.description, '')
 		             )
 		           )
