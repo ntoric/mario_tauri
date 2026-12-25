@@ -1,15 +1,26 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Save, Github, Loader2, AlertCircle, ExternalLink, Sparkles, RefreshCw, Eye, EyeOff, CreditCard } from 'lucide-react';
 import { useAuthStore } from '../stores';
 import { usePageHeader } from '../contexts/PageHeaderContext';
-import { api } from '../services/api';
+import { api, type AIModel, type AIProviderConfig, type AIProviderSettings } from '../services/api';
 import notify from '../utils/toast';
 
-interface GeminiModel {
-  name: string;
-  displayName?: string;
-  supportedGenerationMethods?: string[];
-}
+// Where to get an API key, and an example of what one looks like.
+const AI_PROVIDER_HELP: Record<string, { keyUrl?: string; keyPlaceholder?: string; note?: string }> = {
+  gemini: { keyUrl: 'https://aistudio.google.com/app/apikey', keyPlaceholder: 'AIza...' },
+  openai: { keyUrl: 'https://platform.openai.com/api-keys', keyPlaceholder: 'sk-...' },
+  anthropic: { keyUrl: 'https://platform.claude.com/settings/keys', keyPlaceholder: 'sk-ant-...' },
+  openrouter: { keyUrl: 'https://openrouter.ai/settings/keys', keyPlaceholder: 'sk-or-...' },
+  nvidia: { keyUrl: 'https://build.nvidia.com/settings/api-keys', keyPlaceholder: 'nvapi-...' },
+  ollama: {
+    note: 'The URL must be reachable from the Mario server, not from this computer. If the server runs in Docker on the same machine as Ollama, use http://host.docker.internal:11434.',
+  },
+  custom: {
+    note: 'Any service with an OpenAI-compatible chat/completions API. Include the version path, e.g. https://api.example.com/v1. The URL must be reachable from the Mario server.',
+  },
+};
+
+const MANUAL_MODEL = '__manual__';
 
 const DeveloperSettings: React.FC = () => {
   const { user } = useAuthStore();
@@ -21,14 +32,22 @@ const DeveloperSettings: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Gemini config
-  const [geminiApiKey, setGeminiApiKey] = useState('');
-  const [geminiModel, setGeminiModel] = useState('');
+  // AI provider config. Edits are kept per provider, so switching the
+  // dropdown back and forth does not lose anything.
+  const [aiProviders, setAiProviders] = useState<AIProviderConfig[]>([]);
+  const [activeAiProvider, setActiveAiProvider] = useState('');
+  const [aiProviderId, setAiProviderId] = useState('');
+  const [aiModels, setAiModels] = useState<Record<string, AIModel[]>>({});
+  const [manualModel, setManualModel] = useState(false);
   const [showApiKey, setShowApiKey] = useState(false);
-  const [models, setModels] = useState<GeminiModel[]>([]);
-  const [isSavingGemini, setIsSavingGemini] = useState(false);
+  const [isSavingAi, setIsSavingAi] = useState(false);
   const [isLoadingModels, setIsLoadingModels] = useState(false);
-  const [geminiError, setGeminiError] = useState('');
+  const [modelsError, setModelsError] = useState('');
+  // Identifies the newest model request, so a slow older one is ignored.
+  const modelsRequest = useRef(0);
+  // The credentials last used per provider, to skip redundant automatic loads.
+  const modelsLoadedWith = useRef<Record<string, string>>({});
+  const [aiError, setAiError] = useState('');
 
   // Cashfree config
   const [cashfreeEnabled, setCashfreeEnabled] = useState(false);
@@ -42,7 +61,7 @@ const DeveloperSettings: React.FC = () => {
   const [isSavingCashfree, setIsSavingCashfree] = useState(false);
   const [cashfreeError, setCashfreeError] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'updates' | 'gemini' | 'payments'>('updates');
+  const [activeTab, setActiveTab] = useState<'updates' | 'ai' | 'payments'>('updates');
 
   useEffect(() => {
     setHeaderContent({
@@ -59,7 +78,7 @@ const DeveloperSettings: React.FC = () => {
       return;
     }
     fetchConfig();
-    fetchGeminiConfig();
+    fetchAiConfig();
     fetchCashfreeConfig();
   }, [user]);
 
@@ -74,18 +93,14 @@ const DeveloperSettings: React.FC = () => {
     }
   };
 
-  const fetchGeminiConfig = async () => {
+  const fetchAiConfig = async () => {
     try {
-      const data = await api.getGeminiConfig();
-      setGeminiApiKey(data.apiKey || '');
-      setGeminiModel(data.model || '');
-      if (data.model) {
-        // Seed the dropdown with the currently configured model so it's visible
-        // even before the admin clicks refresh.
-        setModels([{ name: data.model, displayName: data.model }]);
-      }
+      const data = await api.getAIConfig();
+      setAiProviders(data.providers);
+      setActiveAiProvider(data.provider);
+      setAiProviderId(data.provider);
     } catch (err: any) {
-      setGeminiError(err.message || 'Failed to load Gemini configuration');
+      setAiError(err.message || 'Failed to load AI configuration');
     }
   };
 
@@ -130,60 +145,102 @@ const DeveloperSettings: React.FC = () => {
     }
   };
 
-  const handleRefreshModels = async () => {
-    setGeminiError('');
-    // Persist the current API key first so the backend can use it to list models.
-    const key = geminiApiKey.trim();
-    if (!key) {
-      notify.warning('Enter and save a Gemini API key before refreshing models.');
+  const aiProvider = aiProviders.find(p => p.id === aiProviderId);
+  const aiHelp = AI_PROVIDER_HELP[aiProviderId] || {};
+  const loadedModels = aiModels[aiProviderId] || [];
+
+  const editAiProvider = (id: string, changes: Partial<AIProviderConfig>) => {
+    setAiProviders(prev => prev.map(p => (p.id === id ? { ...p, ...changes } : p)));
+  };
+
+  // Returns the request payload, or what is still missing to contact the provider.
+  const aiSettings = (): { settings?: AIProviderSettings; missing?: string } => {
+    if (!aiProvider) return {};
+    if (!aiProvider.apiKeyOptional && !aiProvider.apiKey.trim()) {
+      return { missing: `${aiProvider.name} API key is required` };
+    }
+    if (aiProvider.customBaseUrl && !aiProvider.baseUrl.trim()) {
+      return { missing: 'Base URL is required' };
+    }
+    return {
+      settings: {
+        provider: aiProvider.id,
+        apiKey: aiProvider.apiKey.trim(),
+        model: aiProvider.model.trim(),
+        baseUrl: aiProvider.baseUrl.trim(),
+      },
+    };
+  };
+
+  // Fetches the provider's model list. Automatic loads stay quiet when details
+  // are missing or unchanged; the Refresh button always reloads.
+  const loadModels = async (automatic: boolean) => {
+    const { settings, missing } = aiSettings();
+    if (!settings) {
+      if (!automatic && missing) notify.warning(missing);
       return;
     }
+    const credentials = `${settings.baseUrl}\n${settings.apiKey}`;
+    if (automatic && modelsLoadedWith.current[settings.provider] === credentials) return;
+
+    const request = ++modelsRequest.current;
+    setModelsError('');
     setIsLoadingModels(true);
     try {
-      // Save the key so the backend has it available for the models request.
-      await api.updateGeminiConfig({ apiKey: key, model: geminiModel });
-      const data = await api.listGeminiModels();
-      const list: GeminiModel[] = data.models || [];
-      setModels(list);
-      if (list.length === 0) {
-        notify.warning('No models supporting generateContent were returned for this API key.');
-      } else {
-        if (!geminiModel || !list.find(m => m.name === geminiModel || m.name === `models/${geminiModel}`)) {
-          // Default to the first returned model if the current one isn't available.
-          const first = list[0];
-          setGeminiModel(first.name);
-        }
-        notify.success(`Loaded ${list.length} available model(s)`);
-      }
+      const { models } = await api.listAIModels(settings);
+      if (request !== modelsRequest.current) return;
+      modelsLoadedWith.current[settings.provider] = credentials;
+      setAiModels(prev => ({ ...prev, [settings.provider]: models }));
+      setManualModel(false);
+      if (models.length === 0) setModelsError('The provider returned no models. Enter the model ID manually.');
     } catch (err: any) {
-      notify.error(err.message || 'Failed to load Gemini models');
+      if (request !== modelsRequest.current) return;
+      // Drop any list fetched with earlier credentials.
+      delete modelsLoadedWith.current[settings.provider];
+      setAiModels(prev => ({ ...prev, [settings.provider]: [] }));
+      setModelsError(err.message || 'Failed to load models');
     } finally {
-      setIsLoadingModels(false);
+      if (request === modelsRequest.current) setIsLoadingModels(false);
     }
   };
 
-  const handleSaveGemini = async (e: React.FormEvent) => {
+  // Load the list when the tab opens and whenever another provider is chosen.
+  const aiReady = !!aiProvider;
+  useEffect(() => {
+    if (activeTab !== 'ai' || !aiReady) return;
+    modelsRequest.current++; // abandon any load for the previous provider
+    setIsLoadingModels(false);
+    setModelsError('');
+    loadModels(true);
+  }, [activeTab, aiProviderId, aiReady]);
+
+  const handleSaveAi = async (e: React.FormEvent) => {
     e.preventDefault();
-    setGeminiError('');
-    const key = geminiApiKey.trim();
-    if (!key) {
-      notify.warning('Gemini API key is required');
+    const { settings, missing } = aiSettings();
+    if (!settings) {
+      if (missing) notify.warning(missing);
       return;
     }
-    const model = geminiModel.trim();
-    if (!model) {
-      notify.warning('Please select a model');
+    if (!settings.model) {
+      notify.warning('Please choose a model');
       return;
     }
-    setIsSavingGemini(true);
+    setAiError('');
+    setIsSavingAi(true);
     try {
-      const res = await api.updateGeminiConfig({ apiKey: key, model });
-      setGeminiModel(res.config?.model || model);
-      notify.success(res.message || 'Gemini configuration saved');
+      const res = await api.updateAIConfig(settings);
+      editAiProvider(settings.provider, {
+        apiKey: settings.apiKey,
+        model: settings.model,
+        // The server tidies pasted URLs, so show what was actually stored.
+        ...(res.config?.baseUrl ? { baseUrl: res.config.baseUrl } : {}),
+      });
+      setActiveAiProvider(settings.provider);
+      notify.success(res.message || 'AI configuration saved');
     } catch (err: any) {
-      notify.error(err.message || 'Failed to save Gemini configuration');
+      notify.error(err.message || 'Failed to save AI configuration');
     } finally {
-      setIsSavingGemini(false);
+      setIsSavingAi(false);
     }
   };
 
@@ -266,11 +323,11 @@ const DeveloperSettings: React.FC = () => {
           Updates
         </button>
         <button
-          className={`tab ${activeTab === 'gemini' ? 'active' : ''}`}
-          onClick={() => setActiveTab('gemini')}
+          className={`tab ${activeTab === 'ai' ? 'active' : ''}`}
+          onClick={() => setActiveTab('ai')}
         >
           <Sparkles size={18} />
-          Gemini AI
+          AI Provider
         </button>
         <button
           className={`tab ${activeTab === 'payments' ? 'active' : ''}`}
@@ -358,18 +415,18 @@ const DeveloperSettings: React.FC = () => {
         </>
       )}
 
-      {activeTab === 'gemini' && (
+      {activeTab === 'ai' && (
         <>
-          {renderErrorBanner(geminiError)}
+          {renderErrorBanner(aiError)}
 
-          <div className="gr-card">
+          {aiProvider && <div className="gr-card">
             <div className="gr-card__head">
               <span className="gr-h3" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                 <Sparkles size={18} />
-                Gemini AI Configuration
+                AI Menu Parsing Provider
               </span>
             </div>
-            <form onSubmit={handleSaveGemini}>
+            <form onSubmit={handleSaveAi}>
               <div className="gr-card__body">
                 <div style={{
                   padding: '1rem',
@@ -379,23 +436,73 @@ const DeveloperSettings: React.FC = () => {
                   border: '1px solid var(--gray-200)',
                 }}>
                   <p style={{ fontSize: '0.875rem', color: 'var(--gray-600)', margin: 0 }}>
-                    <strong>Note:</strong> The Gemini API key is used by the AI Menu Upload feature to parse
-                    menu images/PDFs into categories and items. The key is stored server-side and never
-                    exposed to clients. Get a key from{' '}
-                    <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)' }}>
-                      Google AI Studio <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
-                    </a>.
+                    <strong>Note:</strong> AI Menu Upload uses this provider to turn menu images/PDFs into
+                    categories and items. Choose a model that can read images. Each provider's settings are
+                    kept when you switch to another one.
                   </p>
                 </div>
 
                 <div className="gr-field">
-                  <label>API Key</label>
+                  <label htmlFor="ai-provider">Provider</label>
+                  <select
+                    id="ai-provider"
+                    value={aiProviderId}
+                    onChange={(e) => {
+                      setAiProviderId(e.target.value);
+                      setManualModel(false);
+                      setShowApiKey(false);
+                    }}
+                    disabled={isSavingAi}
+                  >
+                    {aiProviders.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}{p.id === activeAiProvider ? ' (in use)' : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {!aiProvider.supportsPdf && (
+                    <small style={{ color: 'var(--gray-500)', display: 'block', marginTop: '0.25rem' }}>
+                      {aiProvider.name} accepts images only. PDF menus need a different provider.
+                    </small>
+                  )}
+                </div>
+
+                {aiProvider.customBaseUrl && (
+                  <div className="gr-field">
+                    <label htmlFor="ai-base-url">Base URL</label>
+                    <input
+                      id="ai-base-url"
+                      type="url"
+                      value={aiProvider.baseUrl}
+                      onChange={(e) => editAiProvider(aiProvider.id, { baseUrl: e.target.value })}
+                      onBlur={() => loadModels(true)}
+                      placeholder={aiProvider.id === 'ollama' ? 'http://localhost:11434' : 'https://api.example.com/v1'}
+                      spellCheck={false}
+                      autoComplete="off"
+                    />
+                    {aiHelp.note && (
+                      <small style={{ color: 'var(--gray-500)', display: 'block', marginTop: '0.25rem' }}>
+                        {aiHelp.note}
+                      </small>
+                    )}
+                  </div>
+                )}
+
+                <div className="gr-field">
+                  <label htmlFor="ai-api-key">
+                    API Key
+                    {aiProvider.apiKeyOptional && (
+                      <span style={{ color: 'var(--gray-400)', fontWeight: 400 }}> (if required)</span>
+                    )}
+                  </label>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
                     <input
+                      id="ai-api-key"
                       type={showApiKey ? 'text' : 'password'}
-                      value={geminiApiKey}
-                      onChange={(e) => setGeminiApiKey(e.target.value)}
-                      placeholder="AIza..."
+                      value={aiProvider.apiKey}
+                      onChange={(e) => editAiProvider(aiProvider.id, { apiKey: e.target.value })}
+                      onBlur={() => loadModels(true)}
+                      placeholder={aiHelp.keyPlaceholder}
                       spellCheck={false}
                       autoComplete="off"
                       style={{ flex: 1 }}
@@ -411,33 +518,59 @@ const DeveloperSettings: React.FC = () => {
                     </button>
                   </div>
                   <small style={{ color: 'var(--gray-500)', display: 'block', marginTop: '0.25rem' }}>
-                    Stored securely in server settings. Used to authenticate Gemini API requests.
+                    Stored encrypted (AES-256-GCM).
+                    {aiHelp.keyUrl && (
+                      <>
+                        {' '}
+                        <a href={aiHelp.keyUrl} target="_blank" rel="noopener noreferrer" style={{ color: 'var(--primary)' }}>
+                          Get a {aiProvider.name} key <ExternalLink size={11} style={{ verticalAlign: 'middle' }} />
+                        </a>
+                      </>
+                    )}
                   </small>
                 </div>
 
                 <div className="gr-field">
-                  <label>Model</label>
+                  <label htmlFor="ai-model">Model</label>
                   <div style={{ display: 'flex', gap: '0.5rem' }}>
-                    <select
-                      value={geminiModel}
-                      onChange={(e) => setGeminiModel(e.target.value)}
-                      style={{ flex: 1 }}
-                    >
-                      {models.length === 0 && (
-                        <option value="">Click refresh to load available models</option>
-                      )}
-                      {models.map((m) => (
-                        <option key={m.name} value={m.name}>
-                          {m.displayName || m.name}
-                        </option>
-                      ))}
-                    </select>
+                    {loadedModels.length > 0 && !manualModel ? (
+                      <select
+                        id="ai-model"
+                        value={aiProvider.model}
+                        onChange={(e) => {
+                          if (e.target.value === MANUAL_MODEL) setManualModel(true);
+                          else editAiProvider(aiProvider.id, { model: e.target.value });
+                        }}
+                        style={{ flex: 1, minWidth: 0 }}
+                      >
+                        {!aiProvider.model && <option value="">Choose a model</option>}
+                        {aiProvider.model && !loadedModels.some(m => m.id === aiProvider.model) && (
+                          <option value={aiProvider.model}>{aiProvider.model} (not in list)</option>
+                        )}
+                        {loadedModels.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name === m.id ? m.id : `${m.name} (${m.id})`}
+                          </option>
+                        ))}
+                        <option value={MANUAL_MODEL}>Enter a model ID…</option>
+                      </select>
+                    ) : (
+                      <input
+                        id="ai-model"
+                        type="text"
+                        value={aiProvider.model}
+                        onChange={(e) => editAiProvider(aiProvider.id, { model: e.target.value })}
+                        placeholder="Model ID"
+                        spellCheck={false}
+                        autoComplete="off"
+                        style={{ flex: 1, minWidth: 0 }}
+                      />
+                    )}
                     <button
                       type="button"
                       className="gr-btn gr-btn--secondary"
-                      onClick={handleRefreshModels}
+                      onClick={() => loadModels(false)}
                       disabled={isLoadingModels}
-                      title="Refresh available models from Gemini"
                       style={{ flexShrink: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}
                     >
                       {isLoadingModels ? (
@@ -448,15 +581,26 @@ const DeveloperSettings: React.FC = () => {
                       Refresh
                     </button>
                   </div>
+                  {modelsError && (
+                    <small role="alert" style={{ color: 'var(--danger)', display: 'block', marginTop: '0.25rem' }}>
+                      {modelsError}
+                    </small>
+                  )}
                   <small style={{ color: 'var(--gray-500)', display: 'block', marginTop: '0.25rem' }}>
-                    Click <strong>Refresh</strong> to fetch the list of models available for your API key.
-                    Only models supporting <code>generateContent</code> are shown.
+                    {isLoadingModels
+                      ? `Loading models from ${aiProvider.name}…`
+                      : loadedModels.length > 0
+                        ? `${loadedModels.length} model(s) loaded from ${aiProvider.name}.`
+                        : 'Models load automatically once the details above are filled in. You can also type a model ID.'}
+                    {aiProvider.id === 'openrouter'
+                      ? ' Only models that accept images are listed.'
+                      : ' The list may include models that cannot read images.'}
                   </small>
                 </div>
               </div>
               <div className="gr-card__foot" style={{ display: 'flex', justifyContent: 'flex-end', padding: '1rem 1.5rem', borderTop: '1px solid var(--gray-200)' }}>
-                <button type="submit" className="gr-btn gr-btn--primary" disabled={isSavingGemini}>
-                  {isSavingGemini ? (
+                <button type="submit" className="gr-btn gr-btn--primary" disabled={isSavingAi}>
+                  {isSavingAi ? (
                     <>
                       <Loader2 size={18} className="animate-spin" style={{ marginRight: '0.5rem' }} />
                       Saving...
@@ -464,13 +608,13 @@ const DeveloperSettings: React.FC = () => {
                   ) : (
                     <>
                       <Save size={18} style={{ marginRight: '0.5rem' }} />
-                      Save Gemini Configuration
+                      {aiProviderId === activeAiProvider ? 'Save' : `Save and use ${aiProvider.name}`}
                     </>
                   )}
                 </button>
               </div>
             </form>
-          </div>
+          </div>}
         </>
       )}
 

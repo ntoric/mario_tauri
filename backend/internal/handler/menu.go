@@ -1,26 +1,21 @@
 package handler
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	"cafe-backend/internal/llm"
 	"cafe-backend/internal/middleware"
 	"cafe-backend/internal/models"
 )
 
-const geminiBaseURL = "https://generativelanguage.googleapis.com/v1beta"
-
-// defaultGeminiModel is used when no model has been configured yet.
-const defaultGeminiModel = "gemini-2.0-flash"
-
-// menuParsePrompt is sent to Gemini alongside the menu image/PDF. It asks for
+// menuParsePrompt is sent to the AI model alongside the menu image/PDF. It asks for
 // a strict, standardized JSON structure that the backend can parse directly.
 const menuParsePrompt = `You are a menu parser. Analyze the provided menu image or PDF and extract every category, item and price exactly as printed.
 
@@ -53,160 +48,16 @@ Rules:
 - Do not invent data that is not in the menu.`
 
 // ==========================================
-// GEMINI CONFIG HANDLERS
-// ==========================================
-
-// GetGeminiConfig handles GET /api/system/gemini-config (superadmin only)
-func (h *Handler) GetGeminiConfig(w http.ResponseWriter, r *http.Request) {
-	claims, ok := middleware.GetUserFromContext(r.Context())
-	if !ok {
-		h.writeError(w, http.StatusUnauthorized, "Unauthorized")
-		return
-	}
-	if claims.Role != "superadmin" {
-		h.writeError(w, http.StatusForbidden, "Access denied. Superadmin role required.")
-		return
-	}
-
-	apiKey, model, err := h.Repo.Gemini.Get(r.Context())
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	if model == "" {
-		model = defaultGeminiModel
-	}
-
-	h.writeJSON(w, http.StatusOK, models.GeminiConfig{
-		APIKey: apiKey,
-		Model:  model,
-	})
-}
-
-// UpdateGeminiConfig handles POST /api/system/gemini-config (superadmin only)
-func (h *Handler) UpdateGeminiConfig(w http.ResponseWriter, r *http.Request) {
-	claims, ok := middleware.GetUserFromContext(r.Context())
-	if !ok {
-		h.writeError(w, http.StatusUnauthorized, "Unauthorized")
-		return
-	}
-	if claims.Role != "superadmin" {
-		h.writeError(w, http.StatusForbidden, "Access denied. Superadmin role required.")
-		return
-	}
-
-	var req models.GeminiConfigRequest
-	if err := h.readJSON(r, &req); err != nil {
-		h.writeError(w, http.StatusBadRequest, "Invalid JSON payload")
-		return
-	}
-
-	apiKey := strings.TrimSpace(req.APIKey)
-	model := strings.TrimSpace(req.Model)
-	model = strings.TrimPrefix(model, "models/")
-	if model == "" {
-		model = defaultGeminiModel
-	}
-
-	if err := h.Repo.Gemini.Save(r.Context(), apiKey, model, claims.ID); err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-
-	h.writeJSON(w, http.StatusOK, map[string]interface{}{
-		"message": "Gemini configuration saved successfully",
-		"config": models.GeminiConfig{
-			APIKey: apiKey,
-			Model:  model,
-		},
-	})
-}
-
-// ListGeminiModels handles GET /api/system/gemini-models (superadmin only)
-// It calls the Gemini "list models" endpoint using the stored API key so the
-// frontend model dropdown can be refreshed with currently available models.
-func (h *Handler) ListGeminiModels(w http.ResponseWriter, r *http.Request) {
-	claims, ok := middleware.GetUserFromContext(r.Context())
-	if !ok {
-		h.writeError(w, http.StatusUnauthorized, "Unauthorized")
-		return
-	}
-	if claims.Role != "superadmin" {
-		h.writeError(w, http.StatusForbidden, "Access denied. Superadmin role required.")
-		return
-	}
-
-	apiKey, _, err := h.Repo.Gemini.Get(r.Context())
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, err.Error())
-		return
-	}
-	if apiKey == "" {
-		h.writeError(w, http.StatusBadRequest, "Gemini API key is not configured. Save an API key first.")
-		return
-	}
-
-	url := geminiBaseURL + "/models?key=" + apiKey
-	client := &http.Client{Timeout: 20 * time.Second}
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, url, nil)
-	if err != nil {
-		h.writeError(w, http.StatusInternalServerError, "Failed to create models request")
-		return
-	}
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		h.writeError(w, http.StatusBadGateway, "Failed to contact Gemini API: "+err.Error())
-		return
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		h.writeError(w, http.StatusBadGateway, fmt.Sprintf("Gemini API returned %s: %s", resp.Status, strings.TrimSpace(string(body))))
-		return
-	}
-
-	var listResp struct {
-		Models []models.GeminiModel `json:"models"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&listResp); err != nil {
-		h.writeError(w, http.StatusInternalServerError, "Failed to parse Gemini models response")
-		return
-	}
-
-	// Keep only models that support generateContent (the method we use for parsing).
-	var filtered []models.GeminiModel
-	for _, m := range listResp.Models {
-		for _, method := range m.SupportedGenerationMethods {
-			if method == "generateContent" {
-				filtered = append(filtered, m)
-				break
-			}
-		}
-	}
-	if filtered == nil {
-		filtered = []models.GeminiModel{}
-	}
-
-	h.writeJSON(w, http.StatusOK, map[string]interface{}{
-		"models": filtered,
-	})
-}
-
-// ==========================================
 // MENU PARSE HANDLER
 // ==========================================
 
 // ParseMenuImage handles POST /api/menu/parse (superadmin only)
-// It forwards the uploaded menu image(s)/PDF(s) (as base64) to Gemini with a
-// strict JSON prompt, parses the standardized response and returns both the
+// It forwards the uploaded menu image(s)/PDF(s) (as base64) to the configured
+// AI provider with a strict JSON prompt, parses the standardized response and returns both the
 // structured menu and the raw model output for debugging. Multiple images may
 // be supplied in a single request (e.g. a multi-page menu photographed as
-// several pictures); they are sent as separate inline_data parts so Gemini can
-// parse them together as one menu.
+// several pictures); they are sent in one request so the model can parse them
+// together as one menu.
 func (h *Handler) ParseMenuImage(w http.ResponseWriter, r *http.Request) {
 	claims, ok := middleware.GetUserFromContext(r.Context())
 	if !ok {
@@ -231,17 +82,17 @@ func (h *Handler) ParseMenuImage(w http.ResponseWriter, r *http.Request) {
 
 	// Collect images. The Images array takes precedence; fall back to the
 	// legacy single ImageBase64/MimeType fields for backward compatibility.
-	var images []geminiInlinePart
+	var images []llm.File
 	for _, img := range req.Images {
 		mt, data := normalizeImageData(img.ImageBase64, img.MimeType)
 		if data != "" {
-			images = append(images, geminiInlinePart{MimeType: mt, Data: data})
+			images = append(images, llm.File{MimeType: mt, Data: data})
 		}
 	}
 	if len(images) == 0 && req.ImageBase64 != "" {
 		mt, data := normalizeImageData(req.ImageBase64, req.MimeType)
 		if data != "" {
-			images = append(images, geminiInlinePart{MimeType: mt, Data: data})
+			images = append(images, llm.File{MimeType: mt, Data: data})
 		}
 	}
 	if len(images) == 0 {
@@ -249,40 +100,43 @@ func (h *Handler) ParseMenuImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	apiKey, model, err := h.Repo.Gemini.Get(r.Context())
+	cfg, err := h.activeAIConfig(r.Context())
 	if err != nil {
 		h.writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	if apiKey == "" {
-		h.writeError(w, http.StatusBadRequest, "Gemini API key is not configured. Set it in Developer Settings first.")
+	if err := cfg.Validate(); err != nil {
+		h.writeError(w, http.StatusBadRequest, err.Error()+". Set it in Developer Settings first.")
 		return
 	}
-	if model == "" {
-		model = defaultGeminiModel
-	}
+	provider, _ := llm.Lookup(cfg.Provider)
 
-	raw, err := callGeminiGenerateContentMulti(r.Context(), apiKey, model, images, menuParsePrompt)
+	// The model may take longer than the server's default read/write timeouts,
+	// which would otherwise drop the connection mid-request.
+	deadline := time.Now().Add(llm.Timeout + 30*time.Second)
+	rc := http.NewResponseController(w)
+	_ = rc.SetReadDeadline(deadline)
+	_ = rc.SetWriteDeadline(deadline)
+
+	log.Printf("[AI menu] provider=%s model=%s files=%d", cfg.Provider, cfg.Model, len(images))
+	raw, err := llm.Generate(r.Context(), cfg, menuParsePrompt, images)
 	if err != nil {
-		h.writeError(w, http.StatusBadGateway, "Gemini request failed: "+err.Error())
+		log.Printf("[AI menu] provider=%s model=%s failed: %v", cfg.Provider, cfg.Model, err)
+		h.writeError(w, http.StatusBadGateway, provider.Name+" request failed: "+err.Error())
 		return
 	}
 
-	menu, parseErr := parseMenuFromGeminiText(raw)
+	menu, parseErr := parseMenuText(raw)
 	if parseErr != nil {
-		// Return the raw response so the admin can inspect what Gemini produced.
-		h.writeJSON(w, http.StatusOK, models.MenuParseResponse{
-			Menu:        models.ParsedMenu{Categories: []models.ParsedMenuCategory{}},
-			RawResponse: raw,
-			Model:       model,
-		})
-		return
+		// Return the raw response so the admin can inspect what was produced.
+		menu = &models.ParsedMenu{Categories: []models.ParsedMenuCategory{}}
 	}
 
 	h.writeJSON(w, http.StatusOK, models.MenuParseResponse{
 		Menu:        *menu,
 		RawResponse: raw,
-		Model:       model,
+		Model:       cfg.Model,
+		Provider:    provider.Name,
 	})
 }
 
@@ -305,148 +159,89 @@ func normalizeImageData(raw, mimeType string) (string, string) {
 	return mt, data
 }
 
-// geminiInlinePart is a single inline_data part (image/PDF) sent to Gemini.
-type geminiInlinePart struct {
-	MimeType string
-	Data     string
-}
+// looseNumber accepts a JSON number, or a string such as "120" or "₹1,200.50"
+// that some models return despite the prompt. Anything else becomes 0.
+type looseNumber float64
 
-// callGeminiGenerateContent calls the Gemini generateContent endpoint with a
-// single inline_data part (image/PDF) plus a text prompt, requesting JSON
-// output. Kept for backward compatibility.
-func callGeminiGenerateContent(ctx context.Context, apiKey, model, mimeType, base64Data, prompt string) (string, error) {
-	return callGeminiGenerateContentMulti(ctx, apiKey, model, []geminiInlinePart{{MimeType: mimeType, Data: base64Data}}, prompt)
-}
-
-// callGeminiGenerateContentMulti calls the Gemini generateContent endpoint with
-// one or more inline_data parts (images/PDFs) plus a text prompt, requesting
-// JSON output. All images are sent in a single request so Gemini can parse them
-// together as one menu.
-func callGeminiGenerateContentMulti(ctx context.Context, apiKey, model string, images []geminiInlinePart, prompt string) (string, error) {
-	// Gemini's "list models" endpoint returns names prefixed with "models/"
-	// (e.g. "models/gemini-2.0-flash"). Strip it so we don't end up with a
-	// doubled "models/models/..." path in the request URL.
-	model = strings.TrimPrefix(model, "models/")
-	url := fmt.Sprintf("%s/models/%s:generateContent?key=%s", geminiBaseURL, model, apiKey)
-
-	totalBytes := 0
-	for _, im := range images {
-		totalBytes += len(im.Data)
+func (n *looseNumber) UnmarshalJSON(b []byte) error {
+	*n = 0
+	var f float64
+	if json.Unmarshal(b, &f) == nil {
+		*n = looseNumber(f)
+		return nil
 	}
-	log.Printf("[Gemini] model=%s images=%d totalBytes=%d prompt:\n%s", model, len(images), totalBytes, prompt)
-
-	parts := []map[string]interface{}{{"text": prompt}}
-	for _, im := range images {
-		parts = append(parts, map[string]interface{}{
-			"inline_data": map[string]interface{}{
-				"mime_type": im.MimeType,
-				"data":      im.Data,
-			},
-		})
-	}
-
-	payload := map[string]interface{}{
-		"contents": []map[string]interface{}{
-			{
-				"parts": parts,
-			},
-		},
-		"generationConfig": map[string]interface{}{
-			"responseMimeType": "application/json",
-			"temperature":      0,
-		},
-	}
-
-	bodyBytes, err := json.Marshal(payload)
-	if err != nil {
-		return "", err
-	}
-
-	client := &http.Client{Timeout: 90 * time.Second}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(bodyBytes))
-	if err != nil {
-		return "", err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-
-	respBody, err := io.ReadAll(io.LimitReader(resp.Body, 8*1024*1024))
-	if err != nil {
-		return "", err
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("Gemini returned %s: %s", resp.Status, strings.TrimSpace(string(respBody)))
-	}
-
-	// Extract the text from candidates[0].content.parts[*].text
-	var geminiResp struct {
-		Candidates []struct {
-			Content struct {
-				Parts []struct {
-					Text string `json:"text"`
-				} `json:"parts"`
-			} `json:"content"`
-		} `json:"candidates"`
-		PromptFeedback struct {
-			BlockReason string `json:"blockReason"`
-		} `json:"promptFeedback"`
-	}
-	if err := json.Unmarshal(respBody, &geminiResp); err != nil {
-		return string(respBody), nil // return raw so the admin can inspect
-	}
-
-	if len(geminiResp.Candidates) == 0 {
-		if geminiResp.PromptFeedback.BlockReason != "" {
-			return "", fmt.Errorf("request blocked by Gemini: %s", geminiResp.PromptFeedback.BlockReason)
-		}
-		return "", fmt.Errorf("Gemini returned no candidates")
-	}
-
-	var texts []string
-	for _, p := range geminiResp.Candidates[0].Content.Parts {
-		if p.Text != "" {
-			texts = append(texts, p.Text)
+	var s string
+	if json.Unmarshal(b, &s) == nil {
+		match := numberPattern.FindString(strings.ReplaceAll(s, ",", ""))
+		if f, err := strconv.ParseFloat(match, 64); err == nil {
+			*n = looseNumber(f)
 		}
 	}
-	raw := strings.Join(texts, "\n")
-	if strings.TrimSpace(raw) == "" {
-		return "", fmt.Errorf("Gemini returned an empty response")
-	}
-	return raw, nil
+	return nil
 }
 
-// parseMenuFromGeminiText parses the standardized JSON menu returned by Gemini.
-// It tolerates surrounding markdown fences and extracts the first JSON object.
-func parseMenuFromGeminiText(raw string) (*models.ParsedMenu, error) {
+var numberPattern = regexp.MustCompile(`\d+(\.\d+)?`)
+
+// looseString accepts a JSON string or number (e.g. an unquoted HSN code).
+type looseString string
+
+func (s *looseString) UnmarshalJSON(b []byte) error {
+	var str string
+	if json.Unmarshal(b, &str) == nil {
+		*s = looseString(str)
+		return nil
+	}
+	var num json.Number
+	if json.Unmarshal(b, &num) == nil {
+		*s = looseString(num.String())
+	}
+	return nil
+}
+
+// parseMenuText parses the standardized JSON menu returned by the model. It
+// tolerates surrounding markdown fences and extracts the first JSON object.
+func parseMenuText(raw string) (*models.ParsedMenu, error) {
 	cleaned := extractJSONObject(raw)
 	if cleaned == "" {
 		return nil, fmt.Errorf("no JSON object found in response")
 	}
 
-	var menu models.ParsedMenu
-	if err := json.Unmarshal([]byte(cleaned), &menu); err != nil {
+	var parsed struct {
+		Categories []struct {
+			Name        string `json:"name"`
+			Description string `json:"description"`
+			Items       []struct {
+				Name        string      `json:"name"`
+				Description string      `json:"description"`
+				Price       looseNumber `json:"price"`
+				HSNCode     looseString `json:"hsnCode"`
+				TaxPercent  looseNumber `json:"taxPercent"`
+			} `json:"items"`
+		} `json:"categories"`
+	}
+	if err := json.Unmarshal([]byte(cleaned), &parsed); err != nil {
 		return nil, err
 	}
-	if menu.Categories == nil {
-		menu.Categories = []models.ParsedMenuCategory{}
-	}
-	for i := range menu.Categories {
-		if menu.Categories[i].Items == nil {
-			menu.Categories[i].Items = []models.ParsedMenuItem{}
+
+	menu := &models.ParsedMenu{Categories: []models.ParsedMenuCategory{}}
+	for _, c := range parsed.Categories {
+		cat := models.ParsedMenuCategory{Name: c.Name, Description: c.Description, Items: []models.ParsedMenuItem{}}
+		for _, it := range c.Items {
+			cat.Items = append(cat.Items, models.ParsedMenuItem{
+				Name:        it.Name,
+				Description: it.Description,
+				Price:       float64(it.Price),
+				HSNCode:     string(it.HSNCode),
+				TaxPercent:  float64(it.TaxPercent),
+			})
 		}
+		menu.Categories = append(menu.Categories, cat)
 	}
-	return &menu, nil
+	return menu, nil
 }
 
 // extractJSONObject finds the first '{' ... '}' balanced JSON object in the
-// string, stripping any markdown code fences Gemini might still add.
+// string, stripping any markdown code fences the model might still add.
 func extractJSONObject(s string) string {
 	s = strings.TrimSpace(s)
 	// Strip ```json or ``` fences if present.

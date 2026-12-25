@@ -322,7 +322,11 @@ func main() {
 		r.Get("/api/system/cashfree-config", h.GetCashfreeConfig)
 		r.Post("/api/system/cashfree-config", h.UpdateCashfreeConfig)
 
-		// Gemini Config & AI Menu Parsing (superadmin only)
+		// AI Provider Config & AI Menu Parsing (superadmin only)
+		r.Get("/api/system/ai-config", h.GetAIConfig)
+		r.Post("/api/system/ai-config", h.UpdateAIConfig)
+		r.Post("/api/system/ai-models", h.ListAIModels)
+		// Gemini-only endpoints kept for already-installed desktop versions.
 		r.Get("/api/system/gemini-config", h.GetGeminiConfig)
 		r.Post("/api/system/gemini-config", h.UpdateGeminiConfig)
 		r.Get("/api/system/gemini-models", h.ListGeminiModels)

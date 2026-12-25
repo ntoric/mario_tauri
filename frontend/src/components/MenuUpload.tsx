@@ -238,7 +238,7 @@ const MenuUpload: React.FC = () => {
       const diffed = applyDiff(menu, currentCategories, currentItems);
       setParsedMenu(diffed);
       const totalItems = diffed.categories.reduce((n, c) => n + c.items.length, 0);
-      setInfo(`Parsed ${diffed.categories.length} categories and ${totalItems} items from ${files.length} file${files.length > 1 ? 's' : ''} using ${data.model || 'Gemini'}.`);
+      setInfo(`Parsed ${diffed.categories.length} categories and ${totalItems} items from ${files.length} file${files.length > 1 ? 's' : ''} using ${[data.provider, data.model].filter(Boolean).join(' · ') || 'AI'}.`);
       notify.info(`Parsed ${diffed.categories.length} categories and ${totalItems} items`);
     } catch (err: any) {
       setError(err.message || 'AI Scan failed');

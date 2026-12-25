@@ -12,6 +12,29 @@ if (import.meta.env.DEV) {
   console.log('API URL configured as:', API_URL);
 }
 
+export interface AIProviderSettings {
+  provider: string;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+}
+
+export interface AIProviderConfig {
+  id: string;
+  name: string;
+  apiKey: string;
+  model: string;
+  baseUrl: string;
+  customBaseUrl: boolean;
+  apiKeyOptional: boolean;
+  supportsPdf: boolean;
+}
+
+export interface AIModel {
+  id: string;
+  name: string;
+}
+
 class ApiService {
   private token: string | null = null;
 
@@ -674,20 +697,25 @@ class ApiService {
     });
   }
 
-  // Gemini Configuration (superadmin only)
-  async getGeminiConfig() {
-    return this.fetch('/system/gemini-config');
+  // AI menu parsing provider configuration (superadmin only)
+  async getAIConfig(): Promise<{ provider: string; providers: AIProviderConfig[] }> {
+    return this.fetch('/system/ai-config');
   }
 
-  async updateGeminiConfig(config: { apiKey: string; model?: string }) {
-    return this.fetch('/system/gemini-config', {
+  // Saves the provider's settings and makes it the active one.
+  async updateAIConfig(config: AIProviderSettings) {
+    return this.fetch('/system/ai-config', {
       method: 'POST',
       body: JSON.stringify(config),
     });
   }
 
-  async listGeminiModels() {
-    return this.fetch('/system/gemini-models');
+  // Lists models using the given (possibly unsaved) credentials.
+  async listAIModels(config: AIProviderSettings): Promise<{ models: AIModel[] }> {
+    return this.fetch('/system/ai-models', {
+      method: 'POST',
+      body: JSON.stringify(config),
+    });
   }
 
   // Cashfree Payment Configuration (superadmin only)

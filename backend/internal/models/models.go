@@ -488,7 +488,36 @@ type UpdateRepoConfigRequest struct {
 	GitHubRepo string `json:"githubRepo"`
 }
 
-// GeminiConfig holds the API key and model used for AI menu parsing.
+// AIProviderConfig is one provider's settings for AI menu parsing, along with
+// the capabilities the settings form needs. Only exposed to superadmin.
+type AIProviderConfig struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	APIKey         string `json:"apiKey"`
+	Model          string `json:"model"`
+	BaseURL        string `json:"baseUrl"`
+	CustomBaseURL  bool   `json:"customBaseUrl"`
+	APIKeyOptional bool   `json:"apiKeyOptional"`
+	SupportsPDF    bool   `json:"supportsPdf"`
+}
+
+// AIConfigResponse lists every supported provider and the active one.
+type AIConfigResponse struct {
+	Provider  string             `json:"provider"`
+	Providers []AIProviderConfig `json:"providers"`
+}
+
+// AIConfigRequest saves a provider's settings (and activates it), or lists its
+// models using the not-yet-saved values.
+type AIConfigRequest struct {
+	Provider string `json:"provider"`
+	APIKey   string `json:"apiKey"`
+	Model    string `json:"model"`
+	BaseURL  string `json:"baseUrl"`
+}
+
+// GeminiConfig is the Gemini-only settings payload used by desktop versions
+// released before multi-provider support.
 type GeminiConfig struct {
 	APIKey string `json:"apiKey"`
 	Model  string `json:"model"`
@@ -530,7 +559,7 @@ type PaymentConfigResponse struct {
 	Mode    string `json:"mode"` // "sandbox" | "production"
 }
 
-// GeminiModel is a single entry returned by the Gemini "list models" endpoint.
+// GeminiModel is a model entry in the legacy Gemini-only model list.
 type GeminiModel struct {
 	Name                       string   `json:"name"`
 	DisplayName                string   `json:"displayName,omitempty"`
@@ -562,7 +591,7 @@ type ParsedMenuCategory struct {
 	MatchedCategoryID string `json:"matchedCategoryId,omitempty"`
 }
 
-// ParsedMenu is the standardized structure Gemini must return for a menu.
+// ParsedMenu is the standardized structure the AI model must return for a menu.
 type ParsedMenu struct {
 	Categories []ParsedMenuCategory `json:"categories"`
 }
@@ -590,6 +619,7 @@ type MenuParseResponse struct {
 	Menu        ParsedMenu `json:"menu"`
 	RawResponse string     `json:"rawResponse"`
 	Model       string     `json:"model"`
+	Provider    string     `json:"provider"`
 }
 
 // BulkMenuImportMode controls how BulkMenuRequest is applied.

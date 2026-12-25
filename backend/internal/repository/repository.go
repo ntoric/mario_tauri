@@ -82,7 +82,7 @@ type Repository struct {
 	AppUpdate       *AppUpdateRepository
 	SupportConfig   *SupportConfigRepository
 	UpdateRepo      *UpdateRepoRepository
-	Gemini          *GeminiConfigRepository
+	AIConfig        *AIConfigRepository
 	Cashfree        *CashfreeConfigRepository
 	Menu            *MenuRepository
 	ExpenseCategory *ExpenseCategoryRepository
@@ -114,7 +114,7 @@ func NewRepository(db *sql.DB, redisCache *RedisCache) *Repository {
 		AppUpdate:       &AppUpdateRepository{db: db},
 		SupportConfig:   &SupportConfigRepository{db: db},
 		UpdateRepo:      &UpdateRepoRepository{db: db},
-		Gemini:          &GeminiConfigRepository{db: db},
+		AIConfig:        &AIConfigRepository{db: db},
 		Cashfree:        &CashfreeConfigRepository{db: db},
 		Menu:            &MenuRepository{db: db, redis: redisCache},
 		ExpenseCategory: &ExpenseCategoryRepository{db: db, redis: redisCache},
@@ -2721,60 +2721,89 @@ func (r *UpdateRepoRepository) Save(ctx context.Context, repo, modifiedBy string
 }
 
 // ==========================================
-// GEMINI CONFIG REPOSITORY
+// AI PROVIDER CONFIG REPOSITORY
 // ==========================================
 
-type GeminiConfigRepository struct {
+// AIConfigRepository stores the AI menu parsing settings. Each provider keeps
+// its own key/model/base URL so switching between them loses nothing.
+type AIConfigRepository struct {
 	db *sql.DB
 }
 
-// Get returns the stored Gemini API key and model. The API key may be empty.
-func (r *GeminiConfigRepository) Get(ctx context.Context) (apiKey, model string, err error) {
-	rows, err := r.db.QueryContext(ctx, `
-		SELECT key, value FROM global_settings
-		WHERE key IN ('gemini_api_key', 'gemini_model')
-	`)
+const aiProviderKey = "ai_provider"
+
+// aiSettingKey names a provider's setting. Gemini keeps the unprefixed keys it
+// had before other providers existed.
+func aiSettingKey(provider, field string) string {
+	if provider == "gemini" {
+		return "gemini_" + field
+	}
+	return "ai_" + provider + "_" + field
+}
+
+// GetActiveProvider returns the selected provider ID, or "" if none was saved.
+func (r *AIConfigRepository) GetActiveProvider(ctx context.Context) (string, error) {
+	var provider string
+	err := r.db.QueryRowContext(ctx, "SELECT value FROM global_settings WHERE key = $1", aiProviderKey).Scan(&provider)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return provider, err
+}
+
+// Get returns one provider's settings; unset values are empty. The API key is
+// returned as stored (possibly encrypted).
+func (r *AIConfigRepository) Get(ctx context.Context, provider string) (apiKey, model, baseURL string, err error) {
+	keyName, modelName, urlName := aiSettingKey(provider, "api_key"), aiSettingKey(provider, "model"), aiSettingKey(provider, "base_url")
+	rows, err := r.db.QueryContext(ctx,
+		"SELECT key, value FROM global_settings WHERE key IN ($1, $2, $3)", keyName, modelName, urlName)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	defer rows.Close()
 	for rows.Next() {
 		var k, v string
 		if err := rows.Scan(&k, &v); err != nil {
-			return "", "", err
+			return "", "", "", err
 		}
 		switch k {
-		case "gemini_api_key":
+		case keyName:
 			apiKey = v
-		case "gemini_model":
+		case modelName:
 			model = v
+		case urlName:
+			baseURL = v
 		}
 	}
-	return apiKey, model, nil
+	return apiKey, model, baseURL, rows.Err()
 }
 
-// Save persists the Gemini API key and model in global_settings.
-func (r *GeminiConfigRepository) Save(ctx context.Context, apiKey, model, modifiedBy string) error {
+// Save persists one provider's settings and, when activate is set, makes it
+// the provider used for menu parsing.
+func (r *AIConfigRepository) Save(ctx context.Context, provider, apiKey, model, baseURL string, activate bool, modifiedBy string) error {
+	values := map[string]string{
+		aiSettingKey(provider, "api_key"):  apiKey,
+		aiSettingKey(provider, "model"):    model,
+		aiSettingKey(provider, "base_url"): baseURL,
+	}
+	if activate {
+		values[aiProviderKey] = provider
+	}
+
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
 
-	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO global_settings (key, value, modified_by) VALUES ('gemini_api_key', $1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = $1, modified_by = $2, updated_at = CURRENT_TIMESTAMP
-	`, apiKey, modifiedBy); err != nil {
-		return err
+	for key, value := range values {
+		if _, err = tx.ExecContext(ctx, `
+			INSERT INTO global_settings (key, value, modified_by) VALUES ($1, $2, $3)
+			ON CONFLICT (key) DO UPDATE SET value = $2, modified_by = $3, updated_at = CURRENT_TIMESTAMP
+		`, key, value, modifiedBy); err != nil {
+			return err
+		}
 	}
-
-	if _, err = tx.ExecContext(ctx, `
-		INSERT INTO global_settings (key, value, modified_by) VALUES ('gemini_model', $1, $2)
-		ON CONFLICT (key) DO UPDATE SET value = $1, modified_by = $2, updated_at = CURRENT_TIMESTAMP
-	`, model, modifiedBy); err != nil {
-		return err
-	}
-
 	return tx.Commit()
 }
 
