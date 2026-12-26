@@ -1,6 +1,6 @@
 [package]
 name = "mario-juicy"
-version = "4.0.0"
+version = "4.1.0"
 description = "Mario Juicy POS System"
 authors = ["you"]
 edition = "2021"
